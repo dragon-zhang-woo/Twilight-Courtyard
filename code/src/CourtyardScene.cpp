@@ -37,12 +37,23 @@ bool CourtyardScene::init() {
         return false;
     }
 
-    const char* names[] = {"1. Entrance", "2. Fountain", "3. Arcade", "4. Lamps", "5. Path"};
-    const float distances[] = {15.5f, 5.9f, 11.0f, 10.0f, 6.0f};
+    const char* names[] = {"1. Entrance", "2. Fountain", "3. Arcade", "4. Lamps", "5. Fox Close-up"};
+    const float distances[] = {15.5f, 5.9f, 11.0f, 10.0f, 1.50f};
     for (size_t i = 0; i < views.size(); ++i) {
         const auto& pose = cameras[i].second;
         const auto back = glm::normalize(glm::vec3(pose[2]));
         views[i] = {names[i], glm::vec3(pose[3]) - distances[i] * back, distances[i],
+                    glm::degrees(std::atan2(back.z, back.x)),
+                    glm::degrees(std::asin(glm::clamp(back.y, -1.0f, 1.0f)))};
+    }
+    // Frame View 5 as an intimate 3/4 hero portrait of the seated grooming fox with fountain backdrop
+    {
+        const glm::vec3 foxTarget(-1.54f, 0.33f, 0.32f);
+        const glm::vec3 camPos(-2.72f, 0.56f, -0.58f);
+        const glm::vec3 diff = camPos - foxTarget;
+        const float dist = glm::length(diff);
+        const glm::vec3 back = diff / dist;
+        views[4] = {"5. Fox Close-up", foxTarget, dist,
                     glm::degrees(std::atan2(back.z, back.x)),
                     glm::degrees(std::asin(glm::clamp(back.y, -1.0f, 1.0f)))};
     }
@@ -88,31 +99,14 @@ bool CourtyardScene::init() {
     if (!planterModel.load(base + "planter_pot.glb")) return false;
     if (!fernModel.load(base + "fern.glb")) return false;
 
-    // T13: Courtyard Fox skeletal patrol along Catmull-Rom PATH_fox_* markers
-    std::vector<glm::vec3> pathPts;
-    for (const auto& m : layout.markersWithPrefix("PATH_fox_")) {
-        glm::vec3 p = glm::vec3(m.second[3]);
-        p.y = 0.0f;
-        pathPts.push_back(p);
-    }
-    foxPath.build(pathPts, 256);
-    foxStopDists.clear();
-    for (const auto& m : layout.markersWithPrefix("STOP_fox_")) {
-        glm::vec3 p = glm::vec3(m.second[3]);
-        p.y = 0.0f;
-        foxStopDists.push_back(foxPath.nearestDistance(p));
-    }
-    if (foxModel.load(base + "fox_hq.glb") || foxModel.load("resources/models/khronos/Fox.glb")) {
+    // Seated sculpted Red Fox performing smooth in-place grooming near the fountain
+    if (foxModel.load(base + "fox_groom.glb") || foxModel.load("resources/models/khronos/Fox.glb")) {
         foxAnimator.bind(&foxModel);
-        if (foxAnimator.clipCount() > 1) foxAnimator.playClip(1, true);
-        foxBaseNorm = foxModel.normalizedGroundMatrix(0.55f);
-        if (foxPath.valid()) {
-            // Start clearly visible on the sunny south-east side of the fountain ring (view 1, 2, 5!)
-            foxDist = foxPath.length() * 0.14f;
-            glm::vec3 tangent(0, 0, 1);
-            foxPath.samplePose(foxDist, foxPos, tangent);
-            foxYaw = glm::degrees(std::atan2(tangent.x, tangent.z));
+        if (foxAnimator.clipCount() > 0) {
+            foxAnimator.playClip(0, true);  // Clip 0 = Groom (10s paw-lick + flank-comb cycle)
+            foxAnimator.update(foxCycleTimer);  // Start right in an active paw-grooming pose
         }
+        foxBaseNorm = foxModel.normalizedGroundMatrix(0.62f);
     }
 
     // T14: Instanced HDR embers anchored strictly to EMBER_sconce_* markers
@@ -145,8 +139,8 @@ bool CourtyardScene::init() {
 
     std::cout << "[Markers] " << cameras.size() << " views, " << lamps.size() << " lights ("
               << lanternCount << " lanterns), " << planterTransforms.size() << " planters, "
-              << fernTransforms.size() << " ferns, " << pathPts.size() << " path nodes, "
-              << foxStopDists.size() << " stops, " << emberOrigins.size() << " emitters\n";
+              << fernTransforms.size() << " ferns, " << emberOrigins.size() << " emitters, "
+              << "1 seated grooming fox (" << foxAnimator.clipCount() << " clips)\n";
     std::cout << "[Stats] Courtyard scene: " << totalDrawCalls << " draw calls, "
               << totalTris << " rendered tris\n";
     return true;
@@ -242,56 +236,22 @@ void CourtyardScene::update(float dt, float elapsedTime) {
         lamp.currentFlicker = evalFlicker(elapsedTime, lamp.seed);
     }
 
-    // 3. Update skeletal Fox patrol along Catmull-Rom ring + crossfade at STOP_fox_* markers
+    // 3. Update seated Red Fox smooth in-place grooming <-> alert idle crossfade
     if (foxModel.hasSkeleton) {
-        if (foxAutoPatrol && !foxAnimator.paused && foxPath.valid()) {
-            if (foxPauseTimer > 0.0f) {
-                foxPauseTimer -= dt;
-                if (foxAnimator.clipCount() > 0 && foxAnimator.currentClip() != 0) {
-                    foxAnimator.crossfadeTo(0, foxCrossfadeSec);  // Survey
-                }
-            } else {
-                if (foxAnimator.clipCount() > 1 && foxAnimator.currentClip() != 1) {
-                    foxAnimator.crossfadeTo(1, foxCrossfadeSec);  // Walk
-                }
-                const float len = foxPath.length();
-                const float prevD = foxDist;
-                const float step = foxWalkSpeed * dt * foxAnimator.speed;
-                foxDist = std::fmod(foxDist + step, len);
-                if (foxDist < 0.0f) foxDist += len;
-
-                // Check if we crossed any STOP_fox_* marker during this frame
-                for (int si = 0; si < (int)foxStopDists.size(); ++si) {
-                    float sd = foxStopDists[si];
-                    bool crossed = (prevD <= foxDist)
-                        ? (prevD < sd && sd <= foxDist)
-                        : (prevD < sd || sd <= foxDist);
-                    if (crossed && si != lastStopIdx) {
-                        foxDist = sd;
-                        foxPauseTimer = 2.5f;
-                        lastStopIdx = si;
-                        foxAnimator.crossfadeTo(0, foxCrossfadeSec);
-                        break;
-                    }
-                }
-                if (foxPauseTimer <= 0.0f && lastStopIdx >= 0) {
-                    float dToLast = std::abs(foxDist - foxStopDists[lastStopIdx]);
-                    dToLast = std::min(dToLast, len - dToLast);
-                    if (dToLast > 0.6f) lastStopIdx = -1;
-                }
-
-                glm::vec3 tangent(0.0f, 0.0f, 1.0f);
-                foxPath.samplePose(foxDist, foxPos, tangent);
-                foxPos.y = 0.0f;  // Ground paws strictly to cobblestone surface
-                float desiredYaw = glm::degrees(std::atan2(tangent.x, tangent.z));
-                float diff = desiredYaw - foxYaw;
-                while (diff > 180.0f) diff -= 360.0f;
-                while (diff < -180.0f) diff += 360.0f;
-                foxYaw += diff * std::min(1.0f, dt * 6.0f);
+        if (foxAutoCycle && !foxAnimator.paused && foxAnimator.clipCount() >= 2) {
+            foxCycleTimer += dt * foxAnimator.speed;
+            const float groomDur = 10.0f;
+            const float idleDur  = 5.0f;
+            const float period   = groomDur + idleDur;
+            if (foxCycleTimer >= period) foxCycleTimer = std::fmod(foxCycleTimer, period);
+            const int desiredClip = (foxCycleTimer < groomDur) ? 0 : 1;
+            if (foxAnimator.currentClip() != desiredClip) {
+                foxAnimator.crossfadeTo(desiredClip, foxCrossfadeSec);
             }
-        } else if (!foxAutoPatrol) {
-            if (foxAnimator.currentClip() != foxManualClip) {
-                foxAnimator.crossfadeTo(foxManualClip, foxCrossfadeSec);
+        } else if (!foxAutoCycle && foxAnimator.clipCount() > 0) {
+            int clamped = std::clamp(foxManualClip, 0, foxAnimator.clipCount() - 1);
+            if (foxAnimator.currentClip() != clamped) {
+                foxAnimator.crossfadeTo(clamped, foxCrossfadeSec);
             }
         }
         foxAnimator.update(dt);
@@ -383,16 +343,17 @@ void CourtyardScene::onGui(RenderSettings&) {
         if (emberSys.enabled) ImGui::SliderFloat("Ember Intensity", &emberSys.intensity, 0.2f, 2.0f);
 
         ImGui::Separator();
-        ImGui::Checkbox("Fox Auto-Patrol (Spline)", &foxAutoPatrol);
+        ImGui::Checkbox("Fox Auto Groom/Idle Cycle", &foxAutoCycle);
         ImGui::Checkbox("Pause Fox", &foxAnimator.paused);
-        ImGui::SliderFloat("Fox Walk Speed", &foxWalkSpeed, 0.25f, 1.8f);
-        ImGui::SliderFloat("Anim Crossfade (s)", &foxCrossfadeSec, 0.05f, 0.8f);
-        if (!foxAutoPatrol && foxAnimator.clipCount() > 0) {
-            const char* clips[] = {"Survey", "Walk", "Run"};
-            int maxC = std::min(foxAnimator.clipCount(), 3);
+        ImGui::SliderFloat("Fox Anim Speed", &foxAnimator.speed, 0.3f, 2.0f);
+        ImGui::SliderFloat("Anim Crossfade (s)", &foxCrossfadeSec, 0.1f, 1.0f);
+        if (!foxAutoCycle && foxAnimator.clipCount() > 0) {
+            const char* clips[] = {"Groom (Paw & Flank)", "IdleAlert"};
+            int maxC = std::min(foxAnimator.clipCount(), 2);
             ImGui::Combo("Fox Clip", &foxManualClip, clips, maxC);
         } else {
-            ImGui::TextDisabled("Fox State: %s", foxPauseTimer > 0.0f ? "Surveying at Stop" : "Walking Ring");
+            ImGui::TextDisabled("Fox State: %s",
+                                foxAnimator.currentClip() == 0 ? "Grooming Fur (In-Place)" : "Alert Idle");
         }
     }
 

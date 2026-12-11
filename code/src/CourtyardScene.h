@@ -2,7 +2,6 @@
 #include "EmberSystem.h"
 #include "IScene.h"
 #include "Model.h"
-#include "SplinePath.h"
 
 #include <string>
 #include <vector>
@@ -67,17 +66,12 @@ private:
     float flickerStrength = 1.0f;
     int selectedLamp = 0;
 
-    // Fox spline patrol & animation crossfade (T13)
-    SplinePath foxPath;
-    std::vector<float> foxStopDists;
+    // Seated hero Red Fox in-place grooming & smooth clip crossfade
     glm::mat4 foxBaseNorm{1.0f};
-    glm::vec3 foxPos{0.0f, 0.0f, 5.05f};
-    float foxYaw = 90.0f;
-    float foxDist = 0.0f;
-    float foxWalkSpeed = 0.85f;
-    float foxPauseTimer = 0.0f;
-    float foxCrossfadeSec = 0.30f;
-    int lastStopIdx = -1;
-    bool foxAutoPatrol = true;
-    int foxManualClip = 1;  // 0=Survey, 1=Walk, 2=Run
+    glm::vec3 foxPos{-1.58f, 0.0f, 0.28f};
+    float foxYaw = -132.0f;
+    float foxCycleTimer = 1.50f;
+    float foxCrossfadeSec = 0.45f;
+    bool foxAutoCycle = true;
+    int foxManualClip = 0;  // 0=Groom, 1=IdleAlert
 };

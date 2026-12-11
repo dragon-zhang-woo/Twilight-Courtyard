@@ -26,7 +26,7 @@
 
 | 资产名称 | 类型 | 来源链接 | 协议 | 用途说明 |
 |---|---|---|---|---|
-| **Fox** (`Fox.glb` / `fox_hq.glb`) | 骨骼动画模型（24 骨骼 / 3 动画片段） | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox | CC0 / CC-BY 4.0（Tomáš Mariančík / PixelMannen） | 温馨厨房保留原版 `Fox.glb`；暮光庭院通过 `tools/upgrade_fox.py` 焊接离散顶点、Catmull-Clark 细分至 10,976 面、加入毛皮法线微置换与 1K 毛皮 PBR 贴图（BaseColor/Normal/ARM）升级为 `courtyard/fox_hq.glb` |
+| **Fox** (`Fox.glb`) | 骨骼动画模型（24 骨骼 / 3 动画片段） | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox | CC0 / CC-BY 4.0（Tomáš Mariančík / PixelMannen） | 温馨厨房场景保留使用原版 `Fox.glb`；暮光庭院已替换为自主雕刻的高精坐姿理毛赤狐 `courtyard/fox_groom.glb` |
 | **Avocado** (`Avocado.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Avocado | CC0 | 温馨厨房中岛台静物道具 |
 | **WaterBottle** (`WaterBottle.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/WaterBottle | CC0 | 温馨厨房金属/粗糙度 PBR 道具 |
 | **BarramundiFish** (`BarramundiFish.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/BarramundiFish | CC0 | 温馨厨房案板静物道具 |
@@ -36,5 +36,6 @@
 
 ## 三、原创资产与代码
 - **暮光庭院建筑与喷泉模型**（`tools/export_courtyard.py` → `art_src/courtyard.blend` → `courtyard_static.glb` / `courtyard_markers.glb`）：由本项目在 Blender 中按 12×22 m 尺度自主建模、UV 展开、贴附上述 CC0 PBR 贴图并布设 28+ 个场景 Marker。
+- **暮光庭院高精度坐姿理毛赤狐**（`tools/build_grooming_fox.py` → `art_src/fox_groom/fox_groom.blend` → `code/resources/models/courtyard/fox_groom.glb`）：由本项目在 Blender 4.5 中通过 3.6 mm 体素融合雕刻建模（46,726 三角面、凹耳廓、内嵌琥珀虹膜眼球、湿润鼻头、细腻胡须与蓬松白尖大尾）、Cycles 烘焙 1K 3D 程序化毛发 PBR 贴图（BaseColor / Tangent Normal / ARM）、装配 18 骨骼与拓扑平滑蒙皮权重，并编排 `Groom`（10 s 抬爪舔毛 + 机警张望 + 侧身梳毛）与 `IdleAlert`（5 s 呼吸摆尾）两套自然流畅骨骼动画。
 - **温馨厨房主体几何与程序化贴图**（`tools/generate_kitchen_assets.py` → `cozy_kitchen.obj`）：原创程序化建模。
 - **OpenGL 3.3 延迟 PBR 渲染引擎与全部 GLSL 着色器**（`code/src/`、`code/shaders/`）：100% 原创编写，仅参考 LearnOpenGL 的数学公式与管线原理。
