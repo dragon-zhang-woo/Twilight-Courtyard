@@ -1,244 +1,468 @@
-"""Generate the Gate 1 blockout and independent transform-only glTF in Blender 4.5."""
+"""Generate the textured PBR Twilight Courtyard (Gate 2) and markers glTF in Blender 4.5."""
 from pathlib import Path
 import math
+from collections import defaultdict
+from math import sin, cos, pi
 import bpy
+import bmesh
 from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
+TEX_ROOT = ROOT / 'art_src/downloads/textures'
 OUT = ROOT / 'code/resources/models/courtyard'
 OUT.mkdir(exist_ok=True, parents=True)
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 # Convert engine Y-up coordinates into Blender Z-up before exporting with +Y up.
 to_blender = Matrix.Rotation(math.pi / 2, 4, 'X')
-def marker(name, point, aim=None):
+
+
+def marker(name, point, aim=None, yaw_deg=0.0):
     item = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(item)
     item.location = to_blender @ Vector(point)
     if aim:
         rot = (Vector(aim) - Vector(point)).to_track_quat('-Z', 'Y').to_matrix().to_4x4()
         item.rotation_euler = (to_blender @ rot @ to_blender.inverted()).to_euler()
-    item.empty_display_size = .18
+    elif yaw_deg != 0.0:
+        rot = Matrix.Rotation(math.radians(yaw_deg), 4, 'Y')
+        item.rotation_euler = (to_blender @ rot @ to_blender.inverted()).to_euler()
+    item.empty_display_size = 0.22
     item.select_set(True)
 
-def export(stem):
-    result = bpy.ops.export_scene.gltf(filepath=str(OUT / (stem+'.glb')), export_format='GLB',
-        use_selection=True, export_yup=True, export_apply=True, export_tangents=True,
-        export_extras=False, export_animations=False, export_cameras=False)
+
+def export_glb(stem, image_fmt='JPEG', jpeg_quality=85):
+    result = bpy.ops.export_scene.gltf(
+        filepath=str(OUT / (stem + '.glb')),
+        export_format='GLB',
+        use_selection=True,
+        export_yup=True,
+        export_apply=True,
+        export_tangents=True,
+        export_extras=False,
+        export_animations=False,
+        export_cameras=False,
+        export_image_format=image_fmt,
+        export_jpeg_quality=jpeg_quality,
+    )
     assert 'FINISHED' in result
 
+
+# ---------------------------------------------------------------------------
+# 1. Scene Markers (Cameras, Lamps, Embers, Fox Path/Stops, Props)
+# ---------------------------------------------------------------------------
 views = [
-    ('1_entrance', (0,2.45,-14.8), (0,2.05,2)),
-    ('2_fountain', (-3.8,1.65,-2.5), (0,1.1,2)),
-    ('3_arcade', (7.55,1.58,-9.3), (6.5,2,6)),
-    ('4_lamps', (-4.7,2.4,8.7), (1,1.85,0)),
-    ('5_path', (3.8,.84,5.9), (-1,1.18,1)),
+    ('1_entrance', (0.0, 2.45, -14.5), (0.0, 2.00, 2.0)),
+    ('2_fountain', (-3.8, 1.65, -2.5), (0.0, 1.15, 2.0)),
+    ('3_arcade',   (7.55, 1.58, -9.3), (6.4, 2.00, 6.0)),
+    ('4_lamps',    (-4.7, 2.40, 8.7),  (1.0, 1.85, 0.0)),
+    ('5_path',     (3.8, 0.90, 5.9),   (-1.0, 1.25, 1.0)),
 ]
 for name, pos, target in views:
-    marker('CAM_'+name, pos, target)
-for side, x in [('W',-1), ('E',1)]:
-    for i,z in [(2,-7.2),(5,3.6)]:
-        pos = (5.43*x,2.4,z)
-        marker(f'LIGHT_sconce_{side}{i}', pos)
-        marker(f'EMBER_sconce_{side}{i}', pos)
+    marker('CAM_' + name, pos, target)
+
+# 8 wall/column sconces: 6 along the east & west colonnades + 2 flanking the foreground entrance arch
+sconce_coords = [
+    ('W1', (-5.42, 2.42, -7.2),  90.0),
+    ('W3', (-5.42, 2.42,  0.0),  90.0),
+    ('W5', (-5.42, 2.42,  7.2),  90.0),
+    ('E1', ( 5.42, 2.42, -7.2), -90.0),
+    ('E3', ( 5.42, 2.42,  0.0), -90.0),
+    ('E5', ( 5.42, 2.42,  7.2), -90.0),
+    ('SW', (-2.42, 2.42, -11.35), 0.0),
+    ('SE', ( 2.42, 2.42, -11.35), 0.0),
+]
+for tag, pos, yaw in sconce_coords:
+    marker(f'LIGHT_sconce_{tag}', pos, yaw_deg=yaw)
+    marker(f'EMBER_sconce_{tag}', pos, yaw_deg=yaw)
+
+# Fox patrol ring around the central fountain
 for i in range(12):
-    t = i*math.pi/6
-    p = (3.05*math.sin(t),0,2+3.05*math.cos(t))
+    t = i * math.pi / 6
+    p = (3.05 * math.sin(t), 0.0, 2.0 + 3.05 * math.cos(t))
     marker(f'PATH_fox_{i:02}', p)
-    if i in [1,5,9]:
+    if i in (1, 5, 9):
         marker(f'STOP_fox_{i:02}', p)
-export('courtyard_markers')
+
+# Terracotta planter pots (foreground entrance, south wall niches, colonnade rhythm, north steps)
+pot_spots = [
+    (-2.35, 0.0, -11.05,  15.0),  # Foreground left (inside entrance arch)
+    ( 2.35, 0.0, -11.05, -25.0),  # Foreground right (inside entrance arch)
+    (-4.55, 0.0, -10.95,  40.0),  # South-west wall alcove
+    ( 4.55, 0.0, -10.95, -35.0),  # South-east wall alcove
+    (-5.10, 0.0,  -3.60,  75.0),  # West colonnade mid
+    ( 5.10, 0.0,  -3.60, -80.0),  # East colonnade mid
+    (-5.10, 0.0,   3.60,  20.0),  # West colonnade north
+    ( 5.10, 0.0,   3.60, -15.0),  # East colonnade north
+    (-2.65, 0.0,   9.65,  30.0),  # North steps left
+    ( 2.65, 0.0,   9.65, -45.0),  # North steps right
+]
+for idx, (x, y, z, yaw) in enumerate(pot_spots, start=1):
+    marker(f'PROP_pot_{idx:02}', (x, y, z), yaw_deg=yaw)
+    # Seat potted fern right inside the clay rim (pot height = 0.52m, soil ~ 0.36m)
+    marker(f'PROP_fern_pot_{idx:02}', (x, y + 0.36, z), yaw_deg=yaw + 47.0)
+
+# Extra ground-level wild fern clumps tucking into mossy corners / benches
+ground_ferns = [
+    (-5.25, 0.0, -10.20,  10.0),
+    ( 5.25, 0.0, -10.20, 165.0),
+    (-4.75, 0.0,   9.90,  60.0),
+    ( 4.75, 0.0,   9.90, 120.0),
+]
+for idx, (x, y, z, yaw) in enumerate(ground_ferns, start=1):
+    marker(f'PROP_fern_gnd_{idx:02}', (x, y, z), yaw_deg=yaw)
+
+export_glb('courtyard_markers')
 bpy.ops.object.select_all(action='DESELECT')
 
-# Closed solids are collected by stone finish. Coordinates are always in engine metres.
-import bmesh
-from collections import defaultdict
-from math import sin, cos, pi
-palette = {
-    'ashlar': (.46,.43,.39), 'trim': (.68,.65,.60), 'paver': (.42,.41,.39),
-    'inset': (.23,.23,.235), 'border': (.34,.32,.30), 'bronze': (.12,.11,.10),
-    'pool': (.18,.235,.25), 'glow': (.9,.67,.32),
-}
+
+# ---------------------------------------------------------------------------
+# 2. Architectural Geometry Builder (Engine Metres, Y-Up -> Blender Z-Up)
+# ---------------------------------------------------------------------------
 parts = defaultdict(lambda: ([], []))
+
 
 def solid(points, polys, mat):
     verts, faces = parts[mat]
     n = len(verts)
-    verts.extend((x,-z,y) for x,y,z in points)
-    faces.extend(tuple(n+i for i in f) for f in polys)
+    verts.extend((x, -z, y) for x, y, z in points)
+    faces.extend(tuple(n + i for i in f) for f in polys)
+
 
 def prism(poly, depth, mat, across=False):
-    # A polygon in the wall plane, extruded along its normal.
     n = len(poly)
-    pts = [(u,y,d) if not across else (d,y,u) for d in depth for u,y in poly]
-    fs = [tuple(range(n)),tuple(range(n,2*n))]
-    fs += [(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
-    solid(pts,fs,mat)
+    pts = [(u, y, d) if not across else (d, y, u) for d in depth for u, y in poly]
+    fs = [tuple(range(n)), tuple(range(n, 2 * n))]
+    fs += [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)]
+    solid(pts, fs, mat)
 
-def box(x,y,z,w,h,d,mat='ashlar'):
-    prism([(x-w/2,y-h/2),(x+w/2,y-h/2),(x+w/2,y+h/2),(x-w/2,y+h/2)],
-          (z-d/2,z+d/2),mat)
 
-def lathe(x,z,profile,mat='trim',n=32):
-    # Each pair in the profile is (height, radius).
-    pts = [(x+r*cos(2*pi*i/n),y,z+r*sin(2*pi*i/n)) for y,r in profile for i in range(n)]
-    end = len(pts)-n
-    fs = [tuple(range(n)),tuple(range(end,end+n))]
-    for j in range(0,end,n):
+def box(x, y, z, w, h, d, mat='ashlar'):
+    prism([(x - w / 2, y - h / 2), (x + w / 2, y - h / 2),
+           (x + w / 2, y + h / 2), (x - w / 2, y + h / 2)],
+          (z - d / 2, z + d / 2), mat)
+
+
+def lathe(x, z, profile, mat='trim', n=32):
+    pts = [(x + r * cos(2 * pi * i / n), y, z + r * sin(2 * pi * i / n))
+           for y, r in profile for i in range(n)]
+    end = len(pts) - n
+    fs = [tuple(range(n)), tuple(range(end, end + n))]
+    for j in range(0, end, n):
         for i in range(n):
-            a,b = j+i,j+(i+1)%n
-            fs.append((a,b,b+n,a+n))
-    solid(pts,fs,mat)
+            a, b = j + i, j + (i + 1) % n
+            fs.append((a, b, b + n, a + n))
+    solid(pts, fs, mat)
 
-def ring(x,z,ri,ro,y,h,mat='trim',n=48):
-    pts = [(x+r*cos(2*pi*i/n),v,z+r*sin(2*pi*i/n))
-           for r,v in [(ri,y),(ro,y),(ro,y+h),(ri,y+h)] for i in range(n)]
+
+def ring(x, z, ri, ro, y, h, mat='trim', n=48):
+    pts = [(x + r * cos(2 * pi * i / n), v, z + r * sin(2 * pi * i / n))
+           for r, v in [(ri, y), (ro, y), (ro, y + h), (ri, y + h)] for i in range(n)]
     fs = []
     for k in range(4):
         for i in range(n):
-            j=(i+1)%n
-            a,b=k*n,((k+1)%4)*n
-            fs.append((a+i,a+j,b+j,b+i))
-    solid(pts,fs,mat)
+            j = (i + 1) % n
+            a, b = k * n, ((k + 1) % 4) * n
+            fs.append((a + i, a + j, b + j, b + i))
+    solid(pts, fs, mat)
 
-def arch(u,d,span,spring,rise,top,depth,across=False,band=.21):
-    # Build spandrels down to the intrados and separate voussoirs with a keystone.
+
+def arch(u, d, span, spring, rise, top, depth, across=False, band=0.21):
     def xy(angle, trim=0):
-        return (u+(span/2+trim)*cos(angle),spring+(rise+trim)*sin(angle))
-    half=depth/2
-    curve=[xy(pi*i/32) for i in range(33)]
-    for a,b in zip(curve,curve[1:]):
-        prism([a,b,(b[0],top),(a[0],top)],(d-half,d+half),'ashlar',across)
+        return (u + (span / 2 + trim) * cos(angle), spring + (rise + trim) * sin(angle))
+    half = depth / 2
+    curve = [xy(pi * i / 32) for i in range(33)]
+    for a, b in zip(curve, curve[1:]):
+        prism([a, b, (b[0], top), (a[0], top)], (d - half, d + half), 'ashlar', across)
     for i in range(17):
-        a,b = i*pi/17+.002, (i+1)*pi/17-.002
-        w = band*(1.36 if i==8 else 1)
-        outer=half+(.115 if i==8 else .066)
-        prism([xy(a,-.014),xy(b,-.014),xy(b,w),xy(a,w)],(d-outer,d+outer),'trim',across)
+        a, b = i * pi / 17 + 0.002, (i + 1) * pi / 17 - 0.002
+        w = band * (1.36 if i == 8 else 1.0)
+        outer = half + (0.115 if i == 8 else 0.066)
+        prism([xy(a, -0.014), xy(b, -0.014), xy(b, w), xy(a, w)], (d - outer, d + outer), 'trim', across)
 
-def column(x,z):
-    box(x,.13,z,.88,.26,.88,'border')
-    box(x,.315,z,.77,.11,.77,'trim')
-    lathe(x,z,[(.37,.36),(.47,.36),(.52,.305),(.59,.295),(.66,.258),
-               (3.02,.215),(3.08,.26),(3.15,.26),(3.17,.225),(3.32,.34),(3.39,.34)],'trim',16)
-    box(x,3.445,z,.74,.12,.74,'border')
-    box(x,3.55,z,.87,.10,.87,'trim')
 
-# Shallow mortar bedding (-0.004m top) and broad paving courses to avoid sub-pixel dark slits.
-box(0,-.134,0,19.6,.26,34,'border')
-for row in range(-15,15):
-    for col in range(-5,5):
-        box((col+.5)*1.2,-.035,(row+.5)*.8,1.188,.07,.788,'paver')
-for side in (-1,1):
-    x=side*6
-    box(7.67*side,.005,0,3.35,.08,24,'border')
-    box(5.77*side,.015,0,.24,.035,24,'trim')
+def column(x, z):
+    box(x, 0.13, z, 0.88, 0.26, 0.88, 'border')
+    box(x, 0.315, z, 0.77, 0.11, 0.77, 'trim')
+    lathe(x, z, [(0.37, 0.36), (0.47, 0.36), (0.52, 0.305), (0.59, 0.295), (0.66, 0.258),
+                 (3.02, 0.215), (3.08, 0.26), (3.15, 0.26), (3.17, 0.225), (3.32, 0.34), (3.39, 0.34)], 'trim', 16)
+    box(x, 3.445, z, 0.74, 0.12, 0.74, 'border')
+    box(x, 3.55, z, 0.87, 0.10, 0.87, 'trim')
+
+
+# Continuous PBR cobblestone courtyard floor (extends into outer south vestibule so no void shows)
+box(0.0, -0.14, -2.5, 20.0, 0.28, 39.0, 'paver')
+
+# East & West 6-bay colonnades
+for side in (-1, 1):
+    x = side * 6.0
+    box(7.67 * side, 0.005, 0.0, 3.35, 0.08, 24.0, 'border')
+    box(5.77 * side, 0.015, 0.0, 0.24, 0.035, 24.0, 'trim')
     for i in range(7):
-        z=(i-3)*3.6
-        column(x,z)
-        box(side*9.18,2.83,z,.50,5.66,.65)
-        box(side*9.18,.32,z,.66,.64,.82,'trim')
-        box(side*9.18,3.5,z,.68,.2,.79,'trim')
+        z = (i - 3) * 3.6
+        column(x, z)
+        box(side * 9.18, 2.83, z, 0.50, 5.66, 0.65)
+        box(side * 9.18, 0.32, z, 0.66, 0.64, 0.82, 'trim')
+        box(side * 9.18, 3.5, z, 0.68, 0.2, 0.79, 'trim')
     for i in range(6):
-        z=(i-2.5)*3.6
-        arch(z,x,3.6,3.6,1.2,5.55,.48,True)
-        # Open western clerestory, recessed panels on the opposite wall.
-        arch(z,side*9.18,3.6,3.6,1.24,5.65,.35,True)
-        box(side*9.18,.5,z,.38,1,3.6)
-        box(side*9.18,1.045,z,.51,.09,3.6,'trim')
-        if side>0:
-            box(9.38,2.95,z,.22,4.1,3.6,'border')
-        box(side*7.6,5.5,z,3.15,.2,.14,'trim')
-    for y,w,h,mat in [(5.34,.56,.11,'trim'),(5.54,.69,.14,'border'),(5.73,.82,.24,'trim'),(5.925,.97,.15,'trim')]:
-        box(x,y,0,w,h,22.1,mat)
-    box(side*7.62,5.77,0,3.56,.34,23.9)
+        z = (i - 2.5) * 3.6
+        arch(z, x, 3.6, 3.6, 1.2, 5.55, 0.48, True)
+        # Open western sunset clerestory, recessed stone panels on the eastern wall
+        arch(z, side * 9.18, 3.6, 3.6, 1.24, 5.65, 0.35, True)
+        box(side * 9.18, 0.5, z, 0.38, 1.0, 3.6)
+        box(side * 9.18, 1.045, z, 0.51, 0.09, 3.6, 'trim')
+        if side > 0:
+            box(9.38, 2.95, z, 0.22, 4.1, 3.6, 'border')
+        box(side * 7.6, 5.5, z, 3.15, 0.2, 0.14, 'trim')
+    for y, w, h, mat in [(5.34, 0.56, 0.11, 'trim'), (5.54, 0.69, 0.14, 'border'),
+                         (5.73, 0.82, 0.24, 'trim'), (5.925, 0.97, 0.15, 'trim')]:
+        box(x, y, 0.0, w, h, 22.1, mat)
+    box(side * 7.62, 5.77, 0.0, 3.56, 0.34, 23.9)
     for i in range(13):
-        z=(i-6)*1.8
-        box(x,6.24,z,.32,.53,.32,'trim')
-    box(x,6.54,0,.34,.11,21.96,'trim')
-    box(x,6.2,0,.17,.42,21.9,'border')
+        z = (i - 6) * 1.8
+        box(x, 6.24, z, 0.32, 0.53, 0.32, 'trim')
+    box(x, 6.54, 0.0, 0.34, 0.11, 21.96, 'trim')
+    box(x, 6.2, 0.0, 0.17, 0.42, 21.9, 'border')
 
-# Southern entrance and northern end facade. A tiered arcade frames the central niche.
-arch(0,-12,3,2.7,1.5,6,.64,band=.31)
-for side in (-1,1):
-    box(side*5.5,3,-12,8,6,.64)
-    box(side*1.82,1.35,-12,.63,2.7,1.02,'trim')
-    box(side*1.86,2.61,-12,.82,.18,1.21,'border')
-    box(side*1.86,.28,-12,.77,.56,1.16,'border')
-    box(side*6,2.88,-11.44,.5,5.76,1.16)
-    box(side*6,2.88,11.44,.5,5.76,1.16)
-    for u in [3.5,6.95]:
-        box(side*u,2.65,-11.62,.35,5.3,.34,'trim')
-    # Raised side benches along the end wall.
-    for i in [3.35,6.85]:
-        box(side*i,.29,10.35,2.5,.55,.65,'ashlar')
-        box(side*i,.6,10.35,2.7,.12,.79,'trim')
-box(0,5.9,-12,19,.28,1.04,'trim')
-box(0,3.50,12.23,19.4,7,.46,'ashlar')
-for u in [-7.2,-3.6,0,3.6,7.2]:
-    arch(u,11.55,3.6,3.6,1.36,5.65,.48)
-    box(u,1.7,11.958,2.52,3.4,.1,'border')
-    box(u,1.56,11.882,2.15,3.12,.1,'inset')
-    for i in range(-3,4):
-        box(u+i*.26,1.48,11.801,.048,2.96,.08,'bronze')
-    box(u,3.13,11.823,2.3,.09,.18,'trim')
+# Southern entrance facade + interior decorative blind niches + outer vestibule enclosure (eliminates void!)
+arch(0.0, -12.0, 3.0, 2.7, 1.5, 6.0, 0.64, band=0.31)
+for side in (-1, 1):
+    box(side * 5.5, 3.0, -12.0, 8.0, 6.0, 0.64)
+    box(side * 1.82, 1.35, -12.0, 0.63, 2.7, 1.02, 'trim')
+    box(side * 1.86, 2.61, -12.0, 0.82, 0.18, 1.21, 'border')
+    box(side * 1.86, 0.28, -12.0, 0.77, 0.56, 1.16, 'border')
+    box(side * 6.0, 2.88, -11.44, 0.5, 5.76, 1.16)
+    box(side * 6.0, 2.88, 11.44, 0.5, 5.76, 1.16)
+    # Interior south wall recessed blind arch + stone pilasters + bench (breaks up plain south wall in cam4!)
+    for u in (3.05, 5.55):
+        box(side * u, 2.65, -11.62, 0.38, 5.3, 0.34, 'trim')
+        box(side * u, 0.30, -11.58, 0.52, 0.60, 0.44, 'border')
+    box(side * 4.30, 2.25, -11.66, 2.10, 3.10, 0.14, 'inset')
+    box(side * 4.30, 3.85, -11.58, 2.32, 0.16, 0.30, 'trim')
+    box(side * 4.30, 0.65, -11.58, 2.32, 0.14, 0.32, 'trim')
+    # Outer south vestibule side walls & pilasters (behind entrance arch, z = -12..-18.5)
+    box(side * 4.2, 2.85, -15.3, 0.60, 5.7, 6.8, 'ashlar')
+    box(side * 4.2, 5.80, -15.3, 0.82, 0.24, 7.0, 'trim')
+    column(side * 3.1, -15.6)
+    # Raised stone benches along north end wall
+    for i in (3.35, 6.85):
+        box(side * i, 0.29, 10.35, 2.5, 0.55, 0.65, 'ashlar')
+        box(side * i, 0.60, 10.35, 2.7, 0.12, 0.79, 'trim')
+
+# Outer south perimeter garden wall (blocks empty horizon through entrance arch in cam4/cam5)
+box(0.0, 2.60, -18.8, 11.0, 5.2, 0.65, 'ashlar')
+box(0.0, 5.30, -18.8, 11.4, 0.24, 0.86, 'trim')
+arch(0.0, -18.55, 2.8, 2.2, 1.2, 5.2, 0.35, band=0.22)
+box(0.0, 1.75, -18.42, 2.6, 3.5, 0.12, 'inset')
+box(0.0, 5.9, -12.0, 19.0, 0.28, 1.04, 'trim')
+
+# Northern end facade (tiered 5-bay arcade with bronze grilles & central steps)
+box(0.0, 3.50, 12.23, 19.4, 7.0, 0.46, 'ashlar')
+for u in (-7.2, -3.6, 0.0, 3.6, 7.2):
+    arch(u, 11.55, 3.6, 3.6, 1.36, 5.65, 0.48)
+    box(u, 1.7, 11.958, 2.52, 3.4, 0.1, 'border')
+    box(u, 1.56, 11.882, 2.15, 3.12, 0.1, 'inset')
+    for i in range(-3, 4):
+        box(u + i * 0.26, 1.48, 11.801, 0.048, 2.96, 0.08, 'bronze')
+    box(u, 3.13, 11.823, 2.3, 0.09, 0.18, 'trim')
 for i in range(6):
-    column(i*3.6-9,11.53)
-box(0,5.74,11.7,19.55,.22,.98,'trim')
-box(0,6.31,11.84,19.4,.93,.55,'border')
-box(0,6.93,11.77,19.65,.20,.84,'trim')
-for i in range(-10,11):
-    box(i*.91,6.28,11.49,.58,.56,.19,'ashlar')
+    column(i * 3.6 - 9.0, 11.53)
+box(0.0, 5.74, 11.7, 19.55, 0.22, 0.98, 'trim')
+box(0.0, 6.31, 11.84, 19.4, 0.93, 0.55, 'border')
+box(0.0, 6.93, 11.77, 19.65, 0.20, 0.84, 'trim')
+for i in range(-10, 11):
+    box(i * 0.91, 6.28, 11.49, 0.58, 0.56, 0.19, 'ashlar')
 for j in range(3):
-    box(0,.075+j*.15,10.7+j*.27,4.4-j*.28,.15,2.5-j*.54,'trim')
-# Radial paving and a circular, stepped basin with two shallow scalloped tiers.
-ring(0,2,1.79,2.04,.003,.018,'border')
-ring(0,2,2.05,2.13,.003,.018)
-ring(0,2,3.56,3.71,.003,.018,'border')
-lathe(0,2,[(0,1.75),(.12,1.75),(.15,1.59),(.23,1.59)],'border',48)
-ring(0,2,1.32,1.48,.23,.34)
-ring(0,2,1.29,1.55,.56,.095,'trim')
-ring(0,2,1.47,1.52,.29,.08,'border')
-lathe(0,2,[(.24,1.32),(.54,1.32)],'pool',48)
-lathe(0,2,[(.5,.49),(.62,.49),(.7,.34),(.9,.22),(1.05,.25),(1.12,.42),
-           (1.25,.78),(1.32,.87),(1.4,.87),(1.43,.8)],'trim',48)
-lathe(0,2,[(1.43,.22),(1.5,.25),(1.57,.15),(1.84,.12),(1.91,.23),
-           (2.04,.48),(2.10,.52),(2.16,.52),(2.19,.44)],'trim')
-lathe(0,2,[(2.19,.09),(2.25,.13),(2.36,.17),(2.48,.115),(2.54,.025)],'border')
-for x in [-1,1]:
-    for z in [-7.2,3.6]:
-        box(5.64*x,2.13,z,.51,.08,.10,'bronze')
-        lathe(5.43*x,z,[(2.12,.17),(2.16,.20),(2.2,.145)],'bronze',8)
-        lathe(5.43*x,z,[(2.2,.125),(2.59,.156)],'glow',8)
-        lathe(5.43*x,z,[(2.59,.215),(2.65,.2),(2.8,.035)],'bronze',8)
-        for a in range(4):
-            box(5.43*x+.13*cos(a*pi/2),2.4,z+.13*sin(a*pi/2),.023,.4,.023,'bronze')
+    box(0.0, 0.075 + j * 0.15, 10.7 + j * 0.27, 4.4 - j * 0.28, 0.15, 2.5 - j * 0.54, 'trim')
 
-for name,(verts,faces) in parts.items():
-    mesh=bpy.data.meshes.new(name)
-    mesh.from_pydata(verts,[],faces)
-    bm=bmesh.new()
+# Central carved stone fountain at (0, 0, 2) with stepped circular basin & two sculpted tiers
+ring(0, 2, 1.79, 2.08, 0.002, 0.022, 'border')
+ring(0, 2, 2.08, 2.18, 0.002, 0.022, 'trim')
+ring(0, 2, 3.55, 3.74, 0.002, 0.022, 'border')
+lathe(0, 2, [(0.0, 1.78), (0.12, 1.78), (0.15, 1.61), (0.24, 1.61)], 'border', 48)
+ring(0, 2, 1.32, 1.50, 0.24, 0.36, 'ashlar', 48)
+ring(0, 2, 1.28, 1.58, 0.58, 0.10, 'trim', 48)
+ring(0, 2, 1.49, 1.54, 0.30, 0.09, 'border', 48)
+lathe(0, 2, [(0.25, 1.33), (0.56, 1.33)], 'pool', 48)
+lathe(0, 2, [(0.52, 0.50), (0.64, 0.50), (0.72, 0.35), (0.92, 0.23), (1.07, 0.26), (1.14, 0.43),
+             (1.27, 0.80), (1.34, 0.89), (1.42, 0.89), (1.45, 0.81)], 'trim', 48)
+lathe(0, 2, [(1.45, 0.23), (1.52, 0.26), (1.59, 0.16), (1.86, 0.13), (1.93, 0.24),
+             (2.06, 0.50), (2.12, 0.54), (2.18, 0.54), (2.21, 0.46)], 'trim', 32)
+lathe(0, 2, [(2.21, 0.10), (2.28, 0.14), (2.39, 0.18), (2.52, 0.12), (2.58, 0.03)], 'border', 24)
+
+# Wrought-iron sconce wall brackets aligned with LIGHT_sconce_* (Lantern_01 instances hang right under them!)
+for tag, (lx, ly, lz), yaw in sconce_coords:
+    if tag.startswith('W'):
+        box(-5.68, ly + 0.36, lz, 0.58, 0.055, 0.065, 'bronze')  # Horizontal bracket arm into west column
+        box(-5.92, ly + 0.24, lz, 0.07, 0.32, 0.12, 'bronze')    # Column backplate
+        box(-5.42, ly + 0.32, lz, 0.04, 0.10, 0.04, 'bronze')    # Hook stem
+    elif tag.startswith('E'):
+        box( 5.68, ly + 0.36, lz, 0.58, 0.055, 0.065, 'bronze')
+        box( 5.92, ly + 0.24, lz, 0.07, 0.32, 0.12, 'bronze')
+        box( 5.42, ly + 0.32, lz, 0.04, 0.10, 0.04, 'bronze')
+    else:
+        # South entrance wall brackets (mounted on z = -11.68 inner face)
+        box(lx, ly + 0.36, -11.52, 0.065, 0.055, 0.42, 'bronze')
+        box(lx, ly + 0.24, -11.68, 0.12, 0.32, 0.07, 'bronze')
+        box(lx, ly + 0.32, lz, 0.04, 0.10, 0.04, 'bronze')
+
+
+# ---------------------------------------------------------------------------
+# 3. Poly Haven CC0 2K PBR Material Library (Diff + OpenGL Normal + ARM)
+# ---------------------------------------------------------------------------
+def get_gltf_ao_group():
+    name = 'glTF Material Output'
+    if name in bpy.data.node_groups:
+        return bpy.data.node_groups[name]
+    ng = bpy.data.node_groups.new(name, 'ShaderNodeTree')
+    ng.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+    return ng
+
+
+img_cache = {}
+def load_tex(path, non_color=False, max_size=1024):
+    key = (str(path), non_color, max_size)
+    if key in img_cache:
+        return img_cache[key]
+    img = bpy.data.images.load(str(path), check_existing=False)
+    if max_size and (img.size[0] > max_size or img.size[1] > max_size):
+        img.scale(max_size, max_size)
+        img.pack()
+    img.colorspace_settings.name = 'Non-Color' if non_color else 'sRGB'
+    img_cache[key] = img
+    return img
+
+
+def make_pbr_stone_mat(mat_name, tex_id, tint=(1.0, 1.0, 1.0), normal_str=0.85, max_size=1024):
+    tdir = TEX_ROOT / tex_id
+    diff_path = tdir / f'{tex_id}_diff_2k.jpg'
+    nor_path  = tdir / f'{tex_id}_nor_gl_2k.jpg'
+    arm_path  = tdir / f'{tex_id}_arm_2k.jpg'
+
+    mat = bpy.data.materials.new(mat_name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled')
+    bsdf.inputs['Metallic'].default_value = 0.0
+    nt.links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
+
+    # Base Color (sRGB texture * stone tint)
+    tex_diff = nt.nodes.new('ShaderNodeTexImage')
+    tex_diff.image = load_tex(diff_path, non_color=False, max_size=max_size)
+    if tint != (1.0, 1.0, 1.0):
+        mix = nt.nodes.new('ShaderNodeMix')
+        mix.data_type = 'RGBA'
+        mix.blend_type = 'MULTIPLY'
+        mix.inputs['Factor'].default_value = 1.0
+        mix.inputs['B'].default_value = (*tint, 1.0)
+        nt.links.new(tex_diff.outputs['Color'], mix.inputs['A'])
+        nt.links.new(mix.outputs['Result'], bsdf.inputs['Base Color'])
+    else:
+        nt.links.new(tex_diff.outputs['Color'], bsdf.inputs['Base Color'])
+
+    # ARM (R=AO -> glTF Occlusion, G=Roughness -> Roughness; Metallic stays 0.0 for stone!)
+    tex_arm = nt.nodes.new('ShaderNodeTexImage')
+    tex_arm.image = load_tex(arm_path, non_color=True, max_size=max_size)
+    sep = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(tex_arm.outputs['Color'], sep.inputs['Color'])
+    nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
+    ao_node = nt.nodes.new('ShaderNodeGroup')
+    ao_node.node_tree = get_gltf_ao_group()
+    nt.links.new(sep.outputs['Red'], ao_node.inputs['Occlusion'])
+
+    # OpenGL Normal map
+    tex_nor = nt.nodes.new('ShaderNodeTexImage')
+    tex_nor.image = load_tex(nor_path, non_color=True, max_size=max_size)
+    nmap = nt.nodes.new('ShaderNodeNormalMap')
+    nmap.inputs['Strength'].default_value = normal_str
+    nt.links.new(tex_nor.outputs['Color'], nmap.inputs['Color'])
+    nt.links.new(nmap.outputs['Normal'], bsdf.inputs['Normal'])
+    return mat
+
+
+def make_bronze_mat():
+    mat = bpy.data.materials.new('bronze')
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs['Base Color'].default_value = (0.14, 0.115, 0.095, 1.0)
+    bsdf.inputs['Metallic'].default_value = 0.85
+    bsdf.inputs['Roughness'].default_value = 0.36
+    return mat
+
+
+def make_pool_mat():
+    mat = bpy.data.materials.new('pool')
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs['Base Color'].default_value = (0.045, 0.105, 0.135, 1.0)
+    bsdf.inputs['Metallic'].default_value = 0.05
+    bsdf.inputs['Roughness'].default_value = 0.08
+    return mat
+
+
+materials = {
+    'paver':  make_pbr_stone_mat('paver',  'cobblestone_floor_001', tint=(0.94, 0.91, 0.88), normal_str=0.90, max_size=1024),
+    'ashlar': make_pbr_stone_mat('ashlar', 'medieval_blocks_03',    tint=(0.96, 0.91, 0.84), normal_str=0.85, max_size=1024),
+    'trim':   make_pbr_stone_mat('trim',   'stone_wall',            tint=(1.00, 0.96, 0.90), normal_str=0.72, max_size=1024),
+    'border': make_pbr_stone_mat('border', 'castle_wall_slates',    tint=(0.78, 0.76, 0.74), normal_str=0.82, max_size=1024),
+    'inset':  make_pbr_stone_mat('inset',  'castle_wall_slates',    tint=(0.45, 0.43, 0.42), normal_str=0.75, max_size=512),
+    'bronze': make_bronze_mat(),
+    'pool':   make_pool_mat(),
+}
+
+# Physical UV tile size (in metres per repeat) per material
+tile_meters = {
+    'paver': 2.6, 'ashlar': 3.0, 'trim': 2.2, 'border': 2.6,
+    'inset': 2.6, 'bronze': 1.0, 'pool': 2.0,
+}
+
+
+def apply_box_uvs(bm, scale_m):
+    uv_layer = bm.loops.layers.uv.verify()
+    inv = 1.0 / scale_m
+    for f in bm.faces:
+        nx, ny, nz = abs(f.normal.x), abs(f.normal.y), abs(f.normal.z)
+        for loop in f.loops:
+            co = loop.vert.co
+            # Blender Z-up: X=engine X, Y=-engine Z, Z=engine Y
+            if nz >= nx and nz >= ny:
+                u, v = co.x * inv, co.y * inv
+            elif nx >= ny and nx >= nz:
+                u, v = co.y * inv, co.z * inv
+            else:
+                u, v = co.x * inv, co.z * inv
+            loop[uv_layer].uv = (u, v)
+
+
+for name, (verts, faces) in parts.items():
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    bm = bmesh.new()
     bm.from_mesh(mesh)
-    bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    apply_box_uvs(bm, tile_meters[name])
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
-    obj=bpy.data.objects.new(name,mesh)
+    obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
-    mat=bpy.data.materials.new(name)
-    mat.use_nodes=True
-    bsdf=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
-    bsdf.inputs['Base Color'].default_value=(*palette[name],1)
-    bsdf.inputs['Roughness'].default_value=.78 if name!='pool' else .21
-    if name=='glow':
-        bsdf.inputs['Emission Color'].default_value=(1,.45,.10,1)
-        bsdf.inputs['Emission Strength'].default_value=3
-    mesh.materials.append(mat)
-    if name in ('trim','border','bronze'):
-        bevel=obj.modifiers.new('Edge highlights','BEVEL')
-        bevel.width=.012 if name!='bronze' else .003
-        bevel.segments=2
-        bevel.limit_method='ANGLE'
-        bevel.angle_limit=.65
-        bevel.harden_normals=True
+    mesh.materials.append(materials[name])
+    if name in ('trim', 'border', 'bronze'):
+        bevel = obj.modifiers.new('Edge highlights', 'BEVEL')
+        bevel.width = 0.012 if name != 'bronze' else 0.003
+        bevel.segments = 2
+        bevel.limit_method = 'ANGLE'
+        bevel.angle_limit = 0.65
+        bevel.harden_normals = True
+    # Triangulate after bevel so glTF exporter computes clean MikkTSpace tangents on every mesh (incl. n-gon caps)
+    obj.modifiers.new('Triangulate', 'TRIANGULATE')
     obj.select_set(True)
-export('courtyard_static')
+
+export_glb('courtyard_static', image_fmt='JPEG', jpeg_quality=84)
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / 'art_src/courtyard.blend'))
+print("[Courtyard] Exported textured PBR courtyard_static.glb + courtyard_markers.glb + courtyard.blend")
