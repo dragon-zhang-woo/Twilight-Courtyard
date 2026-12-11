@@ -41,16 +41,22 @@ GLuint Skybox::cubemapId(int presetIndex) const {
     return cubemaps[std::clamp(presetIndex, 0, 2)];
 }
 
-void Skybox::draw(const glm::mat4& view, const glm::mat4& proj, int presetIndex, float bloomThreshold) const {
+void Skybox::draw(const glm::mat4& view, const glm::mat4& proj, int presetIndex, float bloomThreshold,
+                  int presetB, float blend) const {
     glDepthFunc(GL_LEQUAL);
     glDepthMask(GL_FALSE);
     shader.use();
     shader.setMat4("uView", glm::mat4(glm::mat3(view)));
     shader.setMat4("uProj", proj);
     shader.setInt("uSkybox", 0);
+    shader.setInt("uSkyboxB", 1);
+    const bool useBlend = (presetB >= 0 && presetB != presetIndex && blend > 1e-4f);
+    shader.setFloat("uBlend", useBlend ? std::clamp(blend, 0.0f, 1.0f) : 0.0f);
     shader.setFloat("uBloomThreshold", bloomThreshold);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_CUBE_MAP, cubemapId(presetIndex));
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, cubemapId(useBlend ? presetB : presetIndex));
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, 36);
     glBindVertexArray(0);

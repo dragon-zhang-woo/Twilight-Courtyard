@@ -24,6 +24,7 @@ public:
                              const EnvironmentLighting&, const RenderSettings&) const {}
     virtual EnvironmentLighting environment(int preset) const = 0;
     virtual std::vector<PointLight> pointLights(int preset, float t) const = 0;
+    virtual void setTimePreset(int /*preset*/, bool /*instant*/ = false) {}
     virtual std::optional<ShadowFit> shadowBounds() const { return std::nullopt; }
     virtual Views cameraPresets() const = 0;
     virtual void onGui(RenderSettings&) {}

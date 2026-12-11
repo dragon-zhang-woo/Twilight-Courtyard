@@ -351,12 +351,16 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
         lightingShader.setFloat(("uPointLightRadius" + idx).c_str(), pointLights[i].radius);
     }
 
+    const int skyA = (env.skyboxPresetA >= 0) ? env.skyboxPresetA : skyboxPreset;
+    const int skyB = (env.skyboxPresetB >= 0) ? env.skyboxPresetB : skyA;
+    const int reflSky = (env.skyboxBlend > 0.5f) ? skyB : skyA;
+
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, gPosTex);
     glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, gNormTex);
     glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, gAlbedoRoughTex);
     glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, gEmissiveMetalTex);
     glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, shadowDepthTex);
-    glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_CUBE_MAP, skybox.cubemapId(skyboxPreset));
+    glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_CUBE_MAP, skybox.cubemapId(reflSky));
     glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D, ssaoBlurTex);
 
     glBindVertexArray(quadVao);
@@ -373,7 +377,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     glEnable(GL_DEPTH_TEST);
 
     if (cfg.debugView == 0) {
-        skybox.draw(view, proj, skyboxPreset, cfg.bloomThreshold);
+        skybox.draw(view, proj, skyA, cfg.bloomThreshold, skyB, env.skyboxBlend);
         if (drawForward) drawForward();
     }
 

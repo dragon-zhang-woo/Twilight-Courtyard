@@ -7,7 +7,8 @@
 class Skybox {
 public:
     bool init(const std::string& baseDir);
-    void draw(const glm::mat4& view, const glm::mat4& proj, int presetIndex, float bloomThreshold = 1.0f) const;
+    void draw(const glm::mat4& view, const glm::mat4& proj, int presetIndex, float bloomThreshold = 1.0f,
+              int presetB = -1, float blend = 0.0f) const;
     GLuint cubemapId(int presetIndex) const;
 
 private:

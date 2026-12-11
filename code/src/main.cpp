@@ -320,6 +320,7 @@ int main(int argc, char** argv) {
         current = &next;
         activeScene = idx;
         cfg.timePreset = 0;
+        next.setTimePreset(0, true);
         applyScenePreset(next, 0);
         std::cout << "[Scene] " << next.name() << "\n";
         return true;
@@ -339,6 +340,7 @@ int main(int argc, char** argv) {
     applyScenePreset(*current, viewIndex);
     cfg.debugView = debugIndex;
     cfg.timePreset = timeIndex;
+    current->setTimePreset(timeIndex, true);
     if (!probe.empty()) {
         int w, h;
         glfwGetFramebufferSize(window, &w, &h);
@@ -359,6 +361,7 @@ int main(int argc, char** argv) {
             applyScenePreset(*current, cam);
             for (int p = 0; p < 3; ++p) {
                 cfg.timePreset = p;
+                current->setTimePreset(p, true);
                 cfg.usePBR = true;
                 cfg.debugView = 0;
                 for (int w = 0; w < 30; ++w) {
@@ -377,6 +380,7 @@ int main(int argc, char** argv) {
         // G-Buffer 2x2 quad at Entrance (cam 1, Sunset): Albedo | Normal / Rough-Metal | Emissive
         applyScenePreset(*current, 0);
         cfg.timePreset = 0;
+        current->setTimePreset(0, true);
         cfg.usePBR = true;
         auto captureDebug = [&](int dbg, bool pbr) {
             cfg.debugView = dbg;
@@ -453,6 +457,7 @@ int main(int argc, char** argv) {
     int frameCount = 0;
     bool showUi = true;
     bool prevTab = false;
+    bool prevTKey = false;
 
     while (!glfwWindowShouldClose(window)) {
         double now = glfwGetTime();
@@ -478,6 +483,12 @@ int main(int argc, char** argv) {
             for (int k = 0; k < 5; ++k) {
                 if (glfwGetKey(window, GLFW_KEY_1 + k) == GLFW_PRESS) applyScenePreset(*current, k);
             }
+            bool tDown = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
+            if (tDown && !prevTKey) {
+                cfg.timePreset = (cfg.timePreset + 1) % 3;
+                current->setTimePreset(cfg.timePreset, false);
+            }
+            prevTKey = tDown;
         }
 
         if (testSwitch && (frameCount == 20 || frameCount == 40)) {
@@ -510,10 +521,12 @@ int main(int argc, char** argv) {
                 }
                 ImGui::EndCombo();
             }
-            ImGui::TextDisabled("TAB: toggle UI | 1-5: views | Drag/Wheel: cam");
+            ImGui::TextDisabled("TAB: UI | 1-5: views | T: time | Drag/Wheel");
             if (ImGui::CollapsingHeader("Atmosphere", ImGuiTreeNodeFlags_DefaultOpen)) {
                 const char* presets[] = {"Sunset", "Morning", "Night"};
-                ImGui::Combo("Time", &cfg.timePreset, presets, 3);
+                if (ImGui::Combo("Time", &cfg.timePreset, presets, 3)) {
+                    current->setTimePreset(cfg.timePreset, false);
+                }
                 ImGui::SliderFloat("Key light", &cfg.sunIntensityScale, 0.0f, 2.5f);
                 ImGui::SliderFloat("Point lights", &cfg.indoorLightScale, 0.0f, 2.5f);
             }

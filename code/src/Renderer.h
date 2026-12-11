@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 
 #include "Shader.h"
+#include <algorithm>
 #include <functional>
 #include <optional>
 
@@ -45,7 +46,30 @@ struct EnvironmentLighting {
     float emissiveScale = 1.0f;
     float skyReflectBlend = 0.25f;  // 0.25 warm indoor bounce (Kitchen), ~0.88 open sky (Courtyard)
     glm::vec3 steamTint{1.0f, 0.94f, 0.86f};
+    int skyboxPresetA = -1;         // Optional explicit skybox blend pair (<0 uses renderer skyboxPreset)
+    int skyboxPresetB = -1;
+    float skyboxBlend = 0.0f;
 };
+
+inline EnvironmentLighting lerpEnvironment(const EnvironmentLighting& a, const EnvironmentLighting& b, float rawT) {
+    float t = std::clamp(rawT, 0.0f, 1.0f);
+    t = t * t * (3.0f - 2.0f * t);  // smoothstep
+    EnvironmentLighting out;
+    glm::vec3 d = glm::mix(glm::normalize(a.sunDir), glm::normalize(b.sunDir), t);
+    out.sunDir = (glm::length(d) > 1e-4f) ? glm::normalize(d) : glm::normalize(b.sunDir);
+    out.sunColor = glm::mix(a.sunColor, b.sunColor, t);
+    out.sunIntensity = glm::mix(a.sunIntensity, b.sunIntensity, t);
+    out.skyAmbient = glm::mix(a.skyAmbient, b.skyAmbient, t);
+    out.groundAmbient = glm::mix(a.groundAmbient, b.groundAmbient, t);
+    out.ambientIntensity = glm::mix(a.ambientIntensity, b.ambientIntensity, t);
+    out.emissiveScale = glm::mix(a.emissiveScale, b.emissiveScale, t);
+    out.skyReflectBlend = glm::mix(a.skyReflectBlend, b.skyReflectBlend, t);
+    out.steamTint = glm::mix(a.steamTint, b.steamTint, t);
+    out.skyboxPresetA = a.skyboxPresetA;
+    out.skyboxPresetB = b.skyboxPresetA;
+    out.skyboxBlend = t;
+    return out;
+}
 
 class Skybox;
 class SteamSystem;
