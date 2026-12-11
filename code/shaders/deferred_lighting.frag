@@ -11,6 +11,8 @@ uniform sampler2D gEmissiveMetal;
 uniform sampler2D uShadowMap;
 uniform samplerCube uSkybox;
 uniform sampler2D uSsaoMap;
+uniform sampler2D uShafts;
+uniform float uScatter;
 
 uniform vec3 uViewPos;
 uniform mat4 uLightSpaceMatrix;
@@ -219,6 +221,20 @@ void main() {
     }
 
     vec3 color = ambient + Lo + emissive;
+    if (uScatter > 0.0) {
+        // Reject neighbours across depth discontinuities, especially at the fox silhouette.
+        vec2 dx = 0.5 / vec2(textureSize(uShafts,0));
+        float dist = length(worldPos-uViewPos);
+        float sum = 0.0, weight = 0.0;
+        for (int i=0; i<4; ++i) {
+            vec2 tap = vUV + dx*vec2((i&1)*2-1,(i>>1)*2-1);
+            vec2 s = texture(uShafts,tap).rg;
+            float w = 1.0/(1.0+12.0*abs(s.y-dist));
+            sum += w*s.x;
+            weight += w;
+        }
+        color += uDirLightColor * (uScatter * sum / max(weight,0.15));
+    }
     FragColor = vec4(color, 1.0);
 
     float brightness = dot(color, vec3(0.2126, 0.7152, 0.0722));

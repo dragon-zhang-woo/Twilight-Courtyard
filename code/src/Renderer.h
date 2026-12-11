@@ -25,6 +25,8 @@ struct RenderSettings {
     bool enableSSAO = true;
     bool enableBloom = true;
     bool enableFXAA = true;
+    bool enableShafts = true;
+    float shaftStrength = 1.f;
     bool enableSteam = true;
     bool enableSunbeams = true;
     float ssaoRadius = 0.42f;
@@ -45,6 +47,7 @@ struct EnvironmentLighting {
     glm::vec3 groundAmbient{0.26f, 0.19f, 0.14f};
     float ambientIntensity = 0.55f;
     float emissiveScale = 1.0f;
+    float scattering = 0.f;
     float skyReflectBlend = 0.25f;  // 0.25 warm indoor bounce (Kitchen), ~0.88 open sky (Courtyard)
     glm::vec3 steamTint{1.0f, 0.94f, 0.86f};
     int skyboxPresetA = -1;         // Optional explicit skybox blend pair (<0 uses renderer skyboxPreset)
@@ -64,6 +67,7 @@ inline EnvironmentLighting lerpEnvironment(const EnvironmentLighting& a, const E
     out.groundAmbient = glm::mix(a.groundAmbient, b.groundAmbient, t);
     out.ambientIntensity = glm::mix(a.ambientIntensity, b.ambientIntensity, t);
     out.emissiveScale = glm::mix(a.emissiveScale, b.emissiveScale, t);
+    out.scattering = glm::mix(a.scattering, b.scattering, t);
     out.skyReflectBlend = glm::mix(a.skyReflectBlend, b.skyReflectBlend, t);
     out.steamTint = glm::mix(a.steamTint, b.steamTint, t);
     out.skyboxPresetA = a.skyboxPresetA;
@@ -130,6 +134,8 @@ private:
     Shader gbufferShader;
     Shader ssaoShader;
     Shader ssaoBlurShader;
+    GLuint shaftFbo = 0, shaftTex = 0;
+    Shader shaftShader;
     Shader lightingShader;
     Shader blurShader;
     Shader postShader;

@@ -221,7 +221,7 @@ int main(int argc, char** argv) {
     bool testSwitch = false;
     CourtyardTour tour;
     float tourAt = -1;
-    bool startTour = false;
+    bool startTour = false, noShafts = false;
     std::filesystem::path probe;
     int viewIndex = 0, debugIndex = 0, timeIndex = 0;
     int winW = 1280, winH = 720;
@@ -238,6 +238,7 @@ int main(int argc, char** argv) {
         else if (a == "--width" && i + 1 < argc) winW = std::clamp(std::atoi(argv[++i]), 320, 3840);
         else if (a == "--height" && i + 1 < argc) winH = std::clamp(std::atoi(argv[++i]), 240, 2160);
         else if (a == "--1080p") { winW = 1920; winH = 1080; }
+        else if (a == "--no-shafts") noShafts = true;
         else if (a == "--tour") startTour = true;
         else if (a == "--tour-at" && i+1 < argc) tourAt = std::clamp(float(std::atof(argv[++i])),0.f,60.f);
         else if (a == "--test-switch") testSwitch = smokeTest = true;
@@ -314,6 +315,7 @@ int main(int argc, char** argv) {
     Skybox sky;
     if (!renderer.init(winW, winH) || !sky.init("resources/skybox")) return 2;
     RenderSettings cfg;
+    cfg.enableShafts = !noShafts;
     std::vector<std::unique_ptr<IScene>> scenes;
     scenes.push_back(std::make_unique<CourtyardScene>());
     scenes.push_back(std::make_unique<CozyKitchenScene>());

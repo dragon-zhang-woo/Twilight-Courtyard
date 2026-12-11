@@ -59,6 +59,7 @@ bool Renderer::init(int width, int height) {
     if (!gbufferShader.load("shaders/gbuffer.vert", "shaders/gbuffer.frag")) return false;
     if (!ssaoShader.load("shaders/fullscreen.vert", "shaders/ssao.frag")) return false;
     if (!ssaoBlurShader.load("shaders/fullscreen.vert", "shaders/ssao_blur.frag")) return false;
+    if (!shaftShader.load("shaders/fullscreen.vert", "shaders/sun_shafts.frag")) return false;
     if (!lightingShader.load("shaders/fullscreen.vert", "shaders/deferred_lighting.frag")) return false;
     if (!blurShader.load("shaders/fullscreen.vert", "shaders/bloom_blur.frag")) return false;
     if (!postShader.load("shaders/fullscreen.vert", "shaders/post_process.frag")) return false;
@@ -141,6 +142,7 @@ void Renderer::destroyFramebuffers() {
     delRbo(gDepthRbo);
     delFbo(ssaoFbo); delTex(ssaoColorTex);
     delFbo(ssaoBlurFbo); delTex(ssaoBlurTex);
+    delFbo(shaftFbo); delTex(shaftTex);
     delFbo(hdrFbo);
     delTex(hdrColorTex); delTex(hdrBrightTex);
     delRbo(hdrDepthRbo);
@@ -181,6 +183,12 @@ void Renderer::createFramebuffers() {
     glBindFramebuffer(GL_FRAMEBUFFER, ssaoBlurFbo);
     ssaoBlurTex = makeColorTex(fbWidth, fbHeight, GL_R16F, GL_RED, GL_FLOAT, GL_LINEAR);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ssaoBlurTex, 0);
+
+    // Half-resolution scattering and ray length for depth-aware reconstruction.
+    glGenFramebuffers(1, &shaftFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, shaftFbo);
+    shaftTex = makeColorTex(fbWidth/2, fbHeight/2, GL_RG16F, GL_RG, GL_FLOAT, GL_NEAREST);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, shaftTex, 0);
 
     // 3. HDR FBO (Color + Bright extraction + Depth)
     glGenFramebuffers(1, &hdrFbo);
@@ -322,6 +330,23 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     }
 
     timing.end(GpuTimer::Occlusion);
+    const float scatter = cfg.enableShafts && cfg.enableShadows && cfg.debugView == 0
+        ? env.scattering * cfg.shaftStrength * cfg.sunIntensityScale : 0.f;
+    if (scatter > 0.f) {
+        glBindFramebuffer(GL_FRAMEBUFFER, shaftFbo);
+        glViewport(0,0,fbWidth/2,fbHeight/2);
+        shaftShader.use();
+        shaftShader.setInt("uPosition",0);
+        shaftShader.setInt("uShadow",1);
+        shaftShader.setMat4("uLightVP",lightSpaceMatrix);
+        shaftShader.setVec3("uEye",camPos);
+        shaftShader.setVec3("uSun",sunDirN);
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,gPosTex);
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,shadowDepthTex);
+        glBindVertexArray(quadVao);
+        glDrawArrays(GL_TRIANGLES,0,3);
+        glBindVertexArray(0);
+    }
     // -------------------------------------------------------------------------
     // PASS 3: Deferred Lighting Pass (Blinn-Phong / PBR + Shadow + SSAO + N Point Lights)
     // -------------------------------------------------------------------------
@@ -331,6 +356,9 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     lightingShader.use();
+    lightingShader.setInt("uShafts",7);
+    lightingShader.setFloat("uScatter",scatter);
+    glActiveTexture(GL_TEXTURE7); glBindTexture(GL_TEXTURE_2D,shaftTex);
     lightingShader.setVec3("uViewPos", camPos);
     lightingShader.setMat4("uLightSpaceMatrix", lightSpaceMatrix);
     lightingShader.setVec3("uDirLightDir", sunDirN);

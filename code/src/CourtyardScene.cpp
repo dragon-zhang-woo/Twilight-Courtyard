@@ -148,6 +148,7 @@ bool CourtyardScene::init() {
 
 EnvironmentLighting CourtyardScene::baseEnvironment(int preset) const {
     EnvironmentLighting e;
+    e.scattering = preset == 0 ? 0.020f : (preset == 1 ? 0.007f : 0.f);
     e.skyReflectBlend = 0.88f;
     e.skyboxPresetA = std::clamp(preset, 0, 2);
     e.skyboxPresetB = e.skyboxPresetA;
@@ -334,7 +335,9 @@ std::vector<PointLight> CourtyardScene::pointLights(int preset, float elapsedTim
     return result;
 }
 
-void CourtyardScene::onGui(RenderSettings&) {
+void CourtyardScene::onGui(RenderSettings& cfg) {
+    ImGui::Checkbox("Sun shafts", &cfg.enableShafts);
+    if (cfg.enableShafts) ImGui::SliderFloat("Shaft strength", &cfg.shaftStrength, 0.f, 2.f);
     if (ImGui::CollapsingHeader("Courtyard Atmosphere & Fox", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::SliderFloat("Day/Night Blend (s)", &transitionDuration, 0.2f, 4.0f);
         ImGui::Checkbox("Lantern Flicker", &enableFlicker);
