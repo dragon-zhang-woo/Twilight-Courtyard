@@ -1,0 +1,5 @@
+T00 | VS 2022 x64 Release | RTX 4060 Laptop | 1280x720, vsync off, 60 frames
+Kitchen smoke runs: 175, 156, 238 FPS. Median 175. Center RGB 177,119,64.
+Original resources: 161081155 bytes. Retained: 47232674 bytes.
+Ten original captures and raw timings: _archive/baseline/
+Original local binary for paired comparisons: _archive/v1/build/Release/CGFinalProject.exe

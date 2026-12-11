@@ -1,0 +1,110 @@
+#pragma once
+#include <glad/glad.h>
+#include <glm/glm.hpp>
+
+#include "Shader.h"
+#include <functional>
+#include <vector>
+
+struct PointLight {
+    glm::vec3 position{0.0f};
+    glm::vec3 color{1.0f, 0.85f, 0.65f};
+    float intensity = 1.5f;
+    float radius = 4.0f;
+};
+
+struct RenderSettings {
+    int timePreset = 0;         // 0 = Golden Sunset, 1 = Morning, 2 = Cozy Night
+    bool usePBR = true;
+    bool enableShadows = true;
+    bool enableSSAO = true;
+    bool enableBloom = true;
+    bool enableFXAA = true;
+    bool enableSteam = true;
+    bool enableSunbeams = true;
+    float ssaoRadius = 0.42f;
+    float ssaoPower = 1.65f;
+    float bloomThreshold = 1.05f;
+    float bloomStrength = 0.32f;
+    float exposure = 1.15f;
+    float sunIntensityScale = 1.0f;
+    float indoorLightScale = 1.0f;
+    int debugView = 0;          // 0=Final, 1=Albedo, 2=Normal, 3=Pos, 4=Rough/Metal, 5=Emissive, 6=Shadow, 7=SSAO
+};
+
+struct EnvironmentLighting {
+    glm::vec3 sunDir{-0.78f, 0.36f, -0.50f};
+    glm::vec3 sunColor{1.0f, 0.72f, 0.42f};
+    float sunIntensity = 3.2f;
+    glm::vec3 skyAmbient{0.48f, 0.34f, 0.28f};
+    glm::vec3 groundAmbient{0.26f, 0.19f, 0.14f};
+    float ambientIntensity = 0.55f;
+    float emissiveScale = 1.0f;
+    glm::vec3 steamTint{1.0f, 0.94f, 0.86f};
+};
+
+class Skybox;
+class SteamSystem;
+class AtmosphereFX;
+
+class Renderer {
+public:
+    bool init(int width, int height);
+    void resize(int width, int height);
+
+    using DrawSceneFn = std::function<void(const Shader& shader, bool bindMaterials)>;
+    using DrawForwardFn = std::function<void()>;
+
+    void render(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& camPos,
+                const EnvironmentLighting& env, const std::vector<PointLight>& pointLights,
+                const RenderSettings& cfg, const Skybox& skybox, int skyboxPreset,
+                const DrawSceneFn& drawScene, const DrawForwardFn& drawForward);
+
+    int width() const { return fbWidth; }
+    int height() const { return fbHeight; }
+
+private:
+    int fbWidth = 1280, fbHeight = 720;
+    static constexpr int kShadowRes = 4096;  // Ultra crisp shadows on RTX 4060
+
+    GLuint quadVao = 0;
+
+    // Shadow Map FBO (4096x4096)
+    GLuint shadowFbo = 0, shadowDepthTex = 0;
+
+    // G-Buffer MRT FBO
+    GLuint gFbo = 0;
+    GLuint gPosTex = 0, gNormTex = 0, gAlbedoRoughTex = 0, gEmissiveMetalTex = 0;
+    GLuint gDepthRbo = 0;
+
+    // SSAO + Bilateral Blur FBOs
+    GLuint ssaoFbo = 0, ssaoColorTex = 0;
+    GLuint ssaoBlurFbo = 0, ssaoBlurTex = 0;
+    GLuint ssaoNoiseTex = 0;
+    std::vector<glm::vec3> ssaoKernel;
+
+    // HDR + Bright FBO (shares depth via glBlitFramebuffer)
+    GLuint hdrFbo = 0;
+    GLuint hdrColorTex = 0, hdrBrightTex = 0;
+    GLuint hdrDepthRbo = 0;
+
+    // Ping-pong Bloom FBOs (half resolution)
+    GLuint pingpongFbo[2] = {0, 0};
+    GLuint pingpongTex[2] = {0, 0};
+
+    // LDR FBO feeding FXAA pass
+    GLuint ldrFbo = 0, ldrColorTex = 0;
+
+    Shader shadowShader;
+    Shader gbufferShader;
+    Shader ssaoShader;
+    Shader ssaoBlurShader;
+    Shader lightingShader;
+    Shader blurShader;
+    Shader postShader;
+    Shader fxaaShader;
+
+    void initSsaoResources();
+    void createFramebuffers();
+    void destroyFramebuffers();
+};

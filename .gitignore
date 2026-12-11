@@ -1,0 +1,9 @@
+/build/
+/release/
+*.pdb
+/art_src/
+/_archive/
+/demo/_wip/
+__pycache__/
+.vs/
+imgui.ini

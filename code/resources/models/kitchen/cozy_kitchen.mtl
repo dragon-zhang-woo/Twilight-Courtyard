@@ -1,0 +1,233 @@
+newmtl oak_floor
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.4200
+Pm 0.0000
+Ns 116.00
+map_Kd ../../textures/oak_floor_albedo.png
+map_Bump ../../textures/oak_floor_normal.png
+map_Pr ../../textures/oak_floor_orm.png
+
+newmtl walnut_top
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.3400
+Pm 0.0000
+Ns 132.00
+map_Kd ../../textures/walnut_top_albedo.png
+map_Bump ../../textures/walnut_top_normal.png
+map_Pr ../../textures/walnut_top_orm.png
+
+newmtl subway_tile
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.1800
+Pm 0.0000
+Ns 164.00
+map_Kd ../../textures/subway_tile_albedo.png
+map_Bump ../../textures/subway_tile_normal.png
+map_Pr ../../textures/subway_tile_orm.png
+
+newmtl marble
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.1600
+Pm 0.0000
+Ns 168.00
+map_Kd ../../textures/marble_albedo.png
+map_Bump ../../textures/marble_normal.png
+map_Pr ../../textures/marble_orm.png
+
+newmtl plaster
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.8200
+Pm 0.0000
+Ns 36.00
+map_Kd ../../textures/plaster_albedo.png
+map_Bump ../../textures/plaster_normal.png
+map_Pr ../../textures/plaster_orm.png
+
+newmtl sage_wood
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.4000
+Pm 0.0000
+Ns 120.00
+map_Kd ../../textures/sage_wood_albedo.png
+map_Bump ../../textures/sage_wood_normal.png
+map_Pr ../../textures/sage_wood_orm.png
+
+newmtl copper
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.2200
+Pm 0.9500
+Ns 156.00
+map_Kd ../../textures/copper_albedo.png
+map_Bump ../../textures/copper_normal.png
+map_Pr ../../textures/copper_orm.png
+
+newmtl brass
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.2200
+Pm 0.9400
+Ns 156.00
+map_Kd ../../textures/brass_albedo.png
+map_Bump ../../textures/brass_normal.png
+map_Pr ../../textures/brass_orm.png
+
+newmtl rug
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.9000
+Pm 0.0000
+Ns 20.00
+map_Kd ../../textures/rug_albedo.png
+map_Bump ../../textures/rug_normal.png
+map_Pr ../../textures/rug_orm.png
+
+newmtl painting
+Kd 1.0000 1.0000 1.0000
+Ke 0.0000 0.0000 0.0000
+Pr 0.7200
+Pm 0.0000
+Ns 56.00
+map_Kd ../../textures/painting_albedo.png
+map_Bump ../../textures/painting_normal.png
+map_Pr ../../textures/painting_orm.png
+
+newmtl cream_cabinet
+Kd 0.9200 0.8900 0.8300
+Ke 0.0000 0.0000 0.0000
+Pr 0.3800
+Pm 0.0000
+Ns 124.00
+
+newmtl cream_enamel
+Kd 0.9500 0.9200 0.8600
+Ke 0.0000 0.0000 0.0000
+Pr 0.2000
+Pm 0.0500
+Ns 160.00
+
+newmtl dark_steel
+Kd 0.1600 0.1700 0.1900
+Ke 0.0000 0.0000 0.0000
+Pr 0.3200
+Pm 0.8500
+Ns 136.00
+
+newmtl cast_iron
+Kd 0.1000 0.1000 0.1100
+Ke 0.0000 0.0000 0.0000
+Pr 0.6200
+Pm 0.6500
+Ns 76.00
+
+newmtl ceramic_white
+Kd 0.9600 0.9500 0.9200
+Ke 0.0000 0.0000 0.0000
+Pr 0.1600
+Pm 0.0000
+Ns 168.00
+
+newmtl ceramic_terracotta
+Kd 0.7600 0.3600 0.2400
+Ke 0.0000 0.0000 0.0000
+Pr 0.3200
+Pm 0.0000
+Ns 136.00
+
+newmtl ceramic_blue
+Kd 0.4200 0.5800 0.6800
+Ke 0.0000 0.0000 0.0000
+Pr 0.2400
+Pm 0.0000
+Ns 152.00
+
+newmtl bread_crust
+Kd 0.7400 0.4800 0.2200
+Ke 0.0000 0.0000 0.0000
+Pr 0.7600
+Pm 0.0000
+Ns 48.00
+
+newmtl leaf_green
+Kd 0.2400 0.4800 0.2200
+Ke 0.0000 0.0000 0.0000
+Pr 0.5800
+Pm 0.0000
+Ns 84.00
+
+newmtl soil
+Kd 0.2200 0.1500 0.1000
+Ke 0.0000 0.0000 0.0000
+Pr 0.9200
+Pm 0.0000
+Ns 16.00
+
+newmtl apple_red
+Kd 0.7800 0.1400 0.1200
+Ke 0.0000 0.0000 0.0000
+Pr 0.2400
+Pm 0.0000
+Ns 152.00
+
+newmtl orange_fruit
+Kd 0.9200 0.4800 0.1000
+Ke 0.0000 0.0000 0.0000
+Pr 0.4200
+Pm 0.0000
+Ns 116.00
+
+newmtl soup_gold
+Kd 0.9000 0.6400 0.2200
+Ke 0.0000 0.0000 0.0000
+Pr 0.1800
+Pm 0.0000
+Ns 164.00
+
+newmtl wax_cream
+Kd 0.9500 0.9000 0.7800
+Ke 0.0000 0.0000 0.0000
+Pr 0.4500
+Pm 0.0000
+Ns 110.00
+
+newmtl warm_bulb
+Kd 1.0000 0.9200 0.7200
+Ke 4.2000 3.0000 1.5000
+Pr 0.1500
+Pm 0.0000
+Ns 170.00
+
+newmtl led_strip
+Kd 1.0000 0.9000 0.7000
+Ke 2.8000 2.0000 1.0000
+Pr 0.2000
+Pm 0.0000
+Ns 160.00
+
+newmtl stove_glow
+Kd 1.0000 0.4500 0.1200
+Ke 4.8000 1.7000 0.3500
+Pr 0.2000
+Pm 0.0000
+Ns 160.00
+
+newmtl oven_glow
+Kd 0.9500 0.5200 0.1800
+Ke 2.2000 1.0000 0.2800
+Pr 0.1200
+Pm 0.0000
+Ns 176.00
+
+newmtl candle_flame
+Kd 1.0000 0.8000 0.3000
+Ke 6.0000 3.4000 0.8500
+Pr 0.1000
+Pm 0.0000
+Ns 180.00
+
