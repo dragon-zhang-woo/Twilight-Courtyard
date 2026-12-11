@@ -27,13 +27,12 @@ bool CourtyardScene::init() {
               << layout.markersWithPrefix("PATH_").size() << " path nodes, "
               << layout.markersWithPrefix("STOP_").size() << " stops, "
               << layout.markersWithPrefix("EMBER_").size() << " emitters\n";
-    return architecture.load(base + "blockout.obj") && maskTest.load(base + "mask.gltf");
+    return architecture.load(base + "courtyard_static.glb") && !architecture.meshes.empty();
 }
 
 void CourtyardScene::drawOpaque(const Shader& shader, bool materials) const {
     shader.setInt("uUseSkinning", 0);
     architecture.draw(shader, glm::mat4(1.0f), materials);
-    maskTest.draw(shader, glm::mat4(1.0f), materials);
 }
 
 Views CourtyardScene::cameraPresets() const {

@@ -53,10 +53,129 @@ void applyScenePreset(const IScene& scene, int i) {
     gCamera.setPreset(p.target, p.dist, p.yaw, p.pitch);
 }
 
-bool saveFramebufferBmp(const std::string& path, int w, int h) {
+std::vector<unsigned char> readFramebufferRgb(int w, int h) {
     std::vector<unsigned char> rgb((size_t)w * h * 3);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
+    return rgb;
+}
+
+bool saveRgbPng(const std::string& path, int w, int h, const std::vector<unsigned char>& rgbBottomUp) {
+    auto writeBe32 = [](std::vector<unsigned char>& dst, uint32_t v) {
+        dst.push_back((unsigned char)((v >> 24) & 0xFF));
+        dst.push_back((unsigned char)((v >> 16) & 0xFF));
+        dst.push_back((unsigned char)((v >> 8) & 0xFF));
+        dst.push_back((unsigned char)(v & 0xFF));
+    };
+    auto crc32 = [](const unsigned char* data, size_t len) -> uint32_t {
+        uint32_t c = 0xFFFFFFFFu;
+        for (size_t i = 0; i < len; ++i) {
+            c ^= data[i];
+            for (int k = 0; k < 8; ++k) c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+        }
+        return c ^ 0xFFFFFFFFu;
+    };
+    auto appendChunk = [&](std::vector<unsigned char>& out, const char tag[4], const std::vector<unsigned char>& payload) {
+        writeBe32(out, (uint32_t)payload.size());
+        const size_t tagPos = out.size();
+        out.insert(out.end(), tag, tag + 4);
+        out.insert(out.end(), payload.begin(), payload.end());
+        writeBe32(out, crc32(out.data() + tagPos, 4 + payload.size()));
+    };
+
+    const size_t rowBytes = (size_t)w * 3 + 1;
+    std::vector<unsigned char> raw(rowBytes * (size_t)h);
+    for (int y = 0; y < h; ++y) {
+        const int srcY = h - 1 - y;
+        unsigned char* dst = raw.data() + (size_t)y * rowBytes;
+        dst[0] = 0;  // PNG filter type 0 (None)
+        std::memcpy(dst + 1, rgbBottomUp.data() + (size_t)srcY * w * 3, (size_t)w * 3);
+    }
+
+    // Wrap scanlines in RFC 1950 zlib stream with uncompressed DEFLATE stored blocks.
+    uint32_t s1 = 1, s2 = 0;
+    for (unsigned char b : raw) {
+        s1 = (s1 + b) % 65521u;
+        s2 = (s2 + s1) % 65521u;
+    }
+    const uint32_t adler = (s2 << 16) | s1;
+
+    std::vector<unsigned char> zdata;
+    zdata.reserve(raw.size() + (raw.size() / 65535 + 1) * 5 + 6);
+    zdata.push_back(0x78);
+    zdata.push_back(0x01);
+    size_t off = 0;
+    while (off < raw.size()) {
+        const size_t chunk = std::min<size_t>(65535, raw.size() - off);
+        const bool last = (off + chunk == raw.size());
+        zdata.push_back(last ? 0x01 : 0x00);
+        const uint16_t len = (uint16_t)chunk;
+        const uint16_t nlen = (uint16_t)(~len);
+        zdata.push_back((unsigned char)(len & 0xFF));
+        zdata.push_back((unsigned char)((len >> 8) & 0xFF));
+        zdata.push_back((unsigned char)(nlen & 0xFF));
+        zdata.push_back((unsigned char)((nlen >> 8) & 0xFF));
+        zdata.insert(zdata.end(), raw.begin() + (ptrdiff_t)off, raw.begin() + (ptrdiff_t)(off + chunk));
+        off += chunk;
+    }
+    writeBe32(zdata, adler);
+
+    std::vector<unsigned char> png = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    std::vector<unsigned char> ihdr;
+    writeBe32(ihdr, (uint32_t)w);
+    writeBe32(ihdr, (uint32_t)h);
+    ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});  // 8-bit RGB
+    appendChunk(png, "IHDR", ihdr);
+    appendChunk(png, "IDAT", zdata);
+    appendChunk(png, "IEND", {});
+
+    std::ofstream out(path, std::ios::binary);
+    if (!out) return false;
+    out.write(reinterpret_cast<const char*>(png.data()), (std::streamsize)png.size());
+    return (bool)out;
+}
+
+bool saveFramebufferPng(const std::string& path, int w, int h) {
+    return saveRgbPng(path, w, h, readFramebufferRgb(w, h));
+}
+
+std::vector<unsigned char> composeQuad2x2(int w, int h,
+                                          const std::vector<unsigned char>& tl,
+                                          const std::vector<unsigned char>& tr,
+                                          const std::vector<unsigned char>& bl,
+                                          const std::vector<unsigned char>& br) {
+    const int hw = w / 2, hh = h / 2;
+    std::vector<unsigned char> out((size_t)w * h * 3, 0);
+    auto blitHalf = [&](const std::vector<unsigned char>& src, int ox, int oy) {
+        for (int y = 0; y < hh; ++y) {
+            for (int x = 0; x < hw; ++x) {
+                int sx = x * 2, sy = y * 2;
+                int sum[3] = {0, 0, 0};
+                for (int dy = 0; dy < 2; ++dy) {
+                    for (int dx = 0; dx < 2; ++dx) {
+                        size_t si = ((size_t)(sy + dy) * w + (sx + dx)) * 3;
+                        sum[0] += src[si + 0];
+                        sum[1] += src[si + 1];
+                        sum[2] += src[si + 2];
+                    }
+                }
+                size_t di = ((size_t)(oy + y) * w + (ox + x)) * 3;
+                out[di + 0] = (unsigned char)(sum[0] / 4);
+                out[di + 1] = (unsigned char)(sum[1] / 4);
+                out[di + 2] = (unsigned char)(sum[2] / 4);
+            }
+        }
+    };
+    // Bottom-up framebuffer coordinates: top row sits at oy = hh, bottom row at oy = 0.
+    blitHalf(tl, 0, hh);
+    blitHalf(tr, hw, hh);
+    blitHalf(bl, 0, 0);
+    blitHalf(br, hw, 0);
+    return out;
+}
+
+bool saveFramebufferBmp(const std::string& path, int w, int h) {
+    std::vector<unsigned char> rgb = readFramebufferRgb(w, h);
 
     const int rowStride = (w * 3 + 3) & ~3;
     const uint32_t imgSize = (uint32_t)rowStride * (uint32_t)h;
@@ -99,7 +218,9 @@ int main(int argc, char** argv) {
     bool testSwitch = false;
     std::filesystem::path probe;
     int viewIndex = 0, debugIndex = 0, timeIndex = 0;
+    int winW = 1280, winH = 720;
     std::filesystem::path absKitchenDir;
+    std::filesystem::path absCourtyardDir;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--smoke-test") smokeTest = true;
@@ -107,6 +228,9 @@ int main(int argc, char** argv) {
         else if (a == "--view" && i + 1 < argc) viewIndex = std::clamp(std::atoi(argv[++i]), 1, 5) - 1;
         else if (a == "--debug-view" && i + 1 < argc) debugIndex = std::clamp(std::atoi(argv[++i]), 0, 7);
         else if (a == "--time" && i + 1 < argc) timeIndex = std::clamp(std::atoi(argv[++i]), 0, 2);
+        else if (a == "--width" && i + 1 < argc) winW = std::clamp(std::atoi(argv[++i]), 320, 3840);
+        else if (a == "--height" && i + 1 < argc) winH = std::clamp(std::atoi(argv[++i]), 240, 2160);
+        else if (a == "--1080p") { winW = 1920; winH = 1080; }
         else if (a == "--test-switch") testSwitch = smokeTest = true;
         else if (a == "--scene" && i + 1 < argc) {
             std::string sc = argv[++i];
@@ -117,22 +241,29 @@ int main(int argc, char** argv) {
             activeScene = sc == "kitchen" ? 1 : 0;
         } else if (a == "--capture-gallery" && i + 1 < argc) {
             absKitchenDir = std::filesystem::absolute(argv[++i]);
+        } else if (a == "--capture-courtyard" && i + 1 < argc) {
+            absCourtyardDir = std::filesystem::absolute(argv[++i]);
         } else {
             std::cerr << "Unknown or incomplete argument: " << a << "\n";
             return 1;
         }
     }
     if (!absKitchenDir.empty()) activeScene = 1;
-    const bool headless = !probe.empty() || smokeTest || !absKitchenDir.empty();
+    if (!absCourtyardDir.empty()) activeScene = 0;
+    const bool headless = !probe.empty() || smokeTest || !absKitchenDir.empty() || !absCourtyardDir.empty();
     chdirToExecutable();
 
     if (!glfwInit()) { std::cerr << "glfwInit failed\n"; return 1; }
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    if (headless) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    if (headless) {
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+        glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    }
 
-    GLFWwindow* window = glfwCreateWindow(1280, 720, "Twilight Courtyard | Cozy Kitchen - OpenGL 3.3", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(winW, winH, "Twilight Courtyard | Cozy Kitchen - OpenGL 3.3", nullptr, nullptr);
     if (!window) { std::cerr << "glfwCreateWindow failed\n"; glfwTerminate(); return 1; }
     glfwMakeContextCurrent(window);
     glfwSwapInterval(headless ? 0 : 1);
@@ -172,7 +303,7 @@ int main(int argc, char** argv) {
 
     Renderer renderer;
     Skybox sky;
-    if (!renderer.init(1280, 720) || !sky.init("resources/skybox")) return 2;
+    if (!renderer.init(winW, winH) || !sky.init("resources/skybox")) return 2;
     RenderSettings cfg;
     std::vector<std::unique_ptr<IScene>> scenes;
     scenes.push_back(std::make_unique<CourtyardScene>());
@@ -214,6 +345,67 @@ int main(int argc, char** argv) {
         renderer.resize(w,h);
         renderCurrentFrame(w,h,0);
         return saveFramebufferBmp(probe.string(), w,h) ? 0 : 3;
+    }
+
+    // Headless Twilight Courtyard batch capture mode (T06: 5 views x 3 presets + G-Buffer 4-up)
+    if (!absCourtyardDir.empty()) {
+        std::filesystem::create_directories(absCourtyardDir);
+        int fbw = winW, fbh = winH;
+        glfwGetFramebufferSize(window, &fbw, &fbh);
+        renderer.resize(fbw, fbh);
+        const char* presetNames[3] = {"sunset", "morning", "night"};
+        float simTime = 0.0f;
+        for (int cam = 0; cam < 5; ++cam) {
+            applyScenePreset(*current, cam);
+            for (int p = 0; p < 3; ++p) {
+                cfg.timePreset = p;
+                cfg.usePBR = true;
+                cfg.debugView = 0;
+                for (int w = 0; w < 30; ++w) {
+                    simTime += 1.0f / 60.0f;
+                    current->update(1.0f / 60.0f, simTime);
+                    renderCurrentFrame(fbw, fbh, simTime);
+                }
+                glFinish();
+                std::string fname = "cam" + std::to_string(cam + 1) + "_" + presetNames[p] + ".png";
+                std::string outPath = (absCourtyardDir / fname).string();
+                if (!saveFramebufferPng(outPath, fbw, fbh)) return 3;
+                std::cout << "Captured " << outPath << " (" << fbw << "x" << fbh << ")\n";
+            }
+        }
+
+        // G-Buffer 2x2 quad at Entrance (cam 1, Sunset): Albedo | Normal / Rough-Metal | Emissive
+        applyScenePreset(*current, 0);
+        cfg.timePreset = 0;
+        cfg.usePBR = true;
+        auto captureDebug = [&](int dbg, bool pbr) {
+            cfg.debugView = dbg;
+            cfg.usePBR = pbr;
+            renderCurrentFrame(fbw, fbh, simTime);
+            glFinish();
+            return readFramebufferRgb(fbw, fbh);
+        };
+        auto gbQuad = composeQuad2x2(fbw, fbh,
+                                     captureDebug(1, true), captureDebug(2, true),
+                                     captureDebug(4, true), captureDebug(5, true));
+        std::string gbPath = (absCourtyardDir / "gbuffer_quad.png").string();
+        if (!saveRgbPng(gbPath, fbw, fbh, gbQuad)) return 3;
+        std::cout << "Captured " << gbPath << "\n";
+
+        // Diagnostic 2x2 quad: Shadow | SSAO / PBR Final | Blinn-Phong Final
+        auto diagQuad = composeQuad2x2(fbw, fbh,
+                                       captureDebug(6, true), captureDebug(7, true),
+                                       captureDebug(0, true), captureDebug(0, false));
+        std::string diagPath = (absCourtyardDir / "debug_compare_quad.png").string();
+        if (!saveRgbPng(diagPath, fbw, fbh, diagQuad)) return 3;
+        std::cout << "Captured " << diagPath << "\n";
+
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui_ImplGlfw_Shutdown();
+        ImGui::DestroyContext();
+        glfwDestroyWindow(window);
+        glfwTerminate();
+        return 0;
     }
 
     // Headless Cozy Kitchen gallery capture mode
@@ -372,7 +564,7 @@ int main(int argc, char** argv) {
             unsigned char px[4] = {};
             glReadPixels(fbw / 2, fbh / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
             double elapsed = std::max(glfwGetTime() - benchStart, 0.001);
-            std::cout << "RTX Ultra smoke test (scene=" << current->name() << ") OK | 60 frames in "
+            std::cout << "RTX Ultra smoke test (scene=" << current->name() << ", res=" << fbw << "x" << fbh << ") OK | 60 frames in "
                       << (int)(elapsed * 1000.0) << " ms (" << (int)(60.0 / elapsed) << " FPS) | Center RGB="
                       << (int)px[0] << "," << (int)px[1] << "," << (int)px[2] << "\n";
             break;

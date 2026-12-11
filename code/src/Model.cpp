@@ -382,8 +382,10 @@ bool Model::load(const std::string& path) {
         clips.push_back(std::move(clip));
     }
 
+    size_t totalTris = 0;
+    for (const auto& m : meshes) totalTris += (size_t)m.indexCount / 3;
     std::cout << "[Model] Loaded " << fsPath.filename().string() << ": " << meshes.size() << " meshes, "
-              << boneInfoMap.size() << " bones, " << clips.size() << " clips, bounds=("
+              << totalTris << " tris, " << boneInfoMap.size() << " bones, " << clips.size() << " clips, bounds=("
               << boundsMin.x << "," << boundsMin.y << "," << boundsMin.z << ")..("
               << boundsMax.x << "," << boundsMax.y << "," << boundsMax.z << ")\n";
     return true;

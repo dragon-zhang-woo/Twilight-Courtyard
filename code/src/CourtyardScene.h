@@ -15,7 +15,7 @@ public:
         return ShadowFit{architecture.boundsMin, architecture.boundsMax};
     }
 private:
-    Model architecture, maskTest, layout;
+    Model architecture, layout;
     Views views{};
     std::vector<PointLight> lights;
 };
