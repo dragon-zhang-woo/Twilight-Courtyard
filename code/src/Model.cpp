@@ -116,6 +116,16 @@ void Mesh::draw(const Shader& shader, const glm::mat4& modelMatrix, bool bindMat
     }
 }
 
+std::vector<Model::Marker> Model::markersWithPrefix(const std::string& prefix) const {
+    std::vector<Marker> matches;
+    for (const auto& m : markers)
+        if (m.first.rfind(prefix, 0) == 0) matches.push_back(m);
+    std::sort(matches.begin(), matches.end(), [](const Marker& a, const Marker& b) {
+        return a.first < b.first;
+    });
+    return matches;
+}
+
 bool Model::load(const std::string& path) {
     std::filesystem::path fsPath(path);
     std::string ext = fsPath.extension().string();
@@ -129,12 +139,13 @@ bool Model::load(const std::string& path) {
 
     Assimp::Importer importer;
     const aiScene* scene = importer.ReadFile(path, flags);
-    if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
+    if (!scene || !scene->mRootNode || ((scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) && scene->mNumMeshes != 0)) {
         std::cerr << "[Model] Assimp failed on " << path << ": " << importer.GetErrorString() << "\n";
         return false;
     }
 
     meshes.clear();
+    markers.clear();
     boneInfoMap.clear();
     clips.clear();
     boundsMin = glm::vec3(1e9f);
@@ -319,6 +330,14 @@ bool Model::load(const std::string& path) {
 
     auto traverse = [&](auto& self, const aiNode* node, const glm::mat4& parentXform) -> void {
         glm::mat4 cur = parentXform * toGlm(node->mTransformation);
+        // Match static meshes in model space, including the root transform exactly once.
+        const std::string nodeName = node->mName.C_Str();
+        for (auto prefix : {"LIGHT_", "PATH_", "STOP_", "CAM_", "EMBER_"}) {
+            if (nodeName.rfind(prefix, 0) == 0) {
+                markers.emplace_back(nodeName, cur);
+                break;
+            }
+        }
         for (unsigned i = 0; i < node->mNumMeshes; ++i) {
             processMesh(scene->mMeshes[node->mMeshes[i]], cur);
         }
@@ -327,6 +346,15 @@ bool Model::load(const std::string& path) {
         }
     };
     traverse(traverse, scene->mRootNode, glm::mat4(1.0f));
+
+    if (meshes.empty()) {
+        boundsMin = boundsMax = glm::vec3(0);
+        for (const auto& m : markers) {
+            const auto& p = m.second[3];
+            std::cout << "[Marker] " << m.first << " " << p.x << " " << p.y << " " << p.z << "\n";
+        }
+        return !markers.empty();
+    }
 
     // Extract skeletal animation clips
     for (unsigned a = 0; a < scene->mNumAnimations; ++a) {

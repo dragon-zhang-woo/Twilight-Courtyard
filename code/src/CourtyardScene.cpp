@@ -1,8 +1,33 @@
 #include "CourtyardScene.h"
+#include <cmath>
+#include <iostream>
 
 bool CourtyardScene::init() {
-    return architecture.load("resources/models/courtyard/blockout.obj") &&
-           maskTest.load("resources/models/courtyard/mask.gltf");
+    const std::string base = "resources/models/courtyard/";
+    if (!layout.load(base + "courtyard_markers.glb")) return false;
+    const auto cameras = layout.markersWithPrefix("CAM_");
+    const auto lamps = layout.markersWithPrefix("LIGHT_");
+    if (cameras.size() != views.size() || lamps.empty() || lamps.size() > 24) {
+        std::cerr << "Expected five cameras and 1-24 lights in the marker file\n";
+        return false;
+    }
+    const char* names[] = {"1. Entrance", "2. Fountain", "3. Arcade", "4. Lamps", "5. Path"};
+    const float distances[] = {15.9f, 5.9f, 11.f, 10.f, 6.f};
+    for (size_t i = 0; i < views.size(); ++i) {
+        const auto& pose = cameras[i].second;
+        const auto back = glm::normalize(glm::vec3(pose[2]));
+        views[i] = {names[i], glm::vec3(pose[3]) - distances[i]*back, distances[i],
+                    glm::degrees(std::atan2(back.z, back.x)),
+                    glm::degrees(std::asin(glm::clamp(back.y,-1.f,1.f)))};
+    }
+    lights.clear();
+    for (const auto& m : lamps)
+        lights.push_back({glm::vec3(m.second[3]), {1.f,0.48f,0.17f}, 8.f, 5.f});
+    std::cout << "[Markers] " << cameras.size() << " views, " << lights.size() << " lamps, "
+              << layout.markersWithPrefix("PATH_").size() << " path nodes, "
+              << layout.markersWithPrefix("STOP_").size() << " stops, "
+              << layout.markersWithPrefix("EMBER_").size() << " emitters\n";
+    return architecture.load(base + "blockout.obj") && maskTest.load(base + "mask.gltf");
 }
 
 void CourtyardScene::drawOpaque(const Shader& shader, bool materials) const {
@@ -12,13 +37,7 @@ void CourtyardScene::drawOpaque(const Shader& shader, bool materials) const {
 }
 
 Views CourtyardScene::cameraPresets() const {
-    return {{
-        {"1. Entrance", {0, 1.7f, 2}, 13, -90, 0},
-        {"2. Fountain", {0, 1, 2}, 5, -50, 12},
-        {"3. Arcade", {7, 2, 1}, 10, -90, 0},
-        {"4. Lamps", {5, 2, 3}, 8, -140, 5},
-        {"5. Mask test", {2, 0.55f, -1}, 4, -90, 20}
-    }};
+    return views;
 }
 
 EnvironmentLighting CourtyardScene::environment(int preset) const {
@@ -44,6 +63,9 @@ EnvironmentLighting CourtyardScene::environment(int preset) const {
     return e;
 }
 
-std::vector<PointLight> CourtyardScene::pointLights(int, float) const {
-    return {};
+std::vector<PointLight> CourtyardScene::pointLights(int preset, float) const {
+    auto result = lights;
+    for (auto& light : result)
+        light.intensity *= preset == 1 ? 0.f : (preset == 0 ? 0.6f : 1.3f);
+    return result;
 }

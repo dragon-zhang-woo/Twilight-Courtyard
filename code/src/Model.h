@@ -92,6 +92,9 @@ struct AnimationClip {
 
 class Model {
 public:
+    using Marker = std::pair<std::string, glm::mat4>;
+    std::vector<Marker> markers;
+    std::vector<Marker> markersWithPrefix(const std::string& prefix) const;
     std::vector<Mesh> meshes;
     std::unordered_map<std::string, BoneInfo> boneInfoMap;
     std::vector<AnimationClip> clips;
