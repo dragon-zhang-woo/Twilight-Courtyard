@@ -26,6 +26,8 @@ struct ForwardLight {
 struct RenderSettings {
     bool enableWater = true;
     float rippleStrength = .12f;
+    bool enableStainedGlass = true;
+    float glassVibrancy = 1.15f;
     int timePreset = 0;         // 0 = Golden Sunset, 1 = Morning, 2 = Cozy Night
     bool usePBR = true;
     bool enableShadows = true;

@@ -37,7 +37,7 @@
 上述 Khronos 示例文件按原模型引入。许可全文见 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 和 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
 
 ## 三、自建资产与渲染代码
-- **暮光庭院建筑、喷泉与镂空穹顶模型**（`tools/export_courtyard.py` → `art_src/courtyard.blend` → `courtyard_static.glb` / `courtyard_markers.glb`）：由本项目在 Blender 中按 12×22 m 尺度自主建模、UV 展开、贴附上述 CC0 PBR 贴图并布设场景 Marker；正上方横跨双侧柱廊增建 16 肋石质与锻铜哥特花窗镂空穹顶、双跨横拱、采光鼓座与中央天窗灯笼尖顶。
+- **暮光庭院建筑、精细大理石雕砌与镂空彩绘穹顶**（`tools/export_courtyard.py` → `art_src/courtyard.blend` → `courtyard_static.glb` / `courtyard_markers.glb`；彩绘玻璃前向着色彩色花窗见 `code/src/StainedGlassDome.cpp` + `code/shaders/stained_glass.frag`）：由本项目在 Blender 中按 12×22 m 尺度自主建模，离线程序化合成卡拉拉金脉白大理石与深棕大理石 PBR 贴图（BaseColor / Tangent Normal / ARM），构建 16 槽古典凹槽大理石柱、24 柱雕花喷泉、黑白大理石镶嵌黄铜罗盘铺装及正上方 16 肋石质青铜穹顶与实时半透明玫瑰花窗彩绘玻璃。
 - **2048² 高精程序化星空夜景天空盒**（`tools/generate_crisp_night_sky.py` → `code/resources/skybox/night/`）：原创 3D 球面无缝生成，含银河星云与暗尘带、约 2.3 万颗 Moffat 望远镜点扩散黑体色温星点，以及与夜月光向对齐的盈凸月与月晕。
 - **暮光庭院高精度坐姿理毛赤狐**（`tools/build_grooming_fox.py` → `art_src/fox_groom/fox_groom.blend` → `code/resources/models/courtyard/fox_groom.glb`）：由本项目在 Blender 4.5 中通过 3.6 mm 体素融合雕刻建模（46,726 三角面、凹耳廓、内嵌琥珀虹膜眼球、湿润鼻头、细腻胡须与蓬松白尖大尾）、Cycles 烘焙 1K 3D 程序化毛发 PBR 贴图（BaseColor / Tangent Normal / ARM）、装配 18 骨骼与拓扑平滑蒙皮权重，并编排 `Groom`（10 s 抬爪舔毛 + 机警张望 + 侧身梳毛）与 `IdleAlert`（5 s 呼吸摆尾）两套自然流畅骨骼动画。
 - **温馨厨房主体几何与程序化贴图**（`tools/generate_kitchen_assets.py` → `cozy_kitchen.obj`）：原创程序化建模。

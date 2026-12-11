@@ -9,7 +9,7 @@
 
 ## 一、渲染效果预览
 
-| 黄昏入口全景 · 石肋青铜镂空穹顶（1080p） | 星空夜景 · 穹顶月影与 2K 星空（1080p） |
+| 黄昏入口全景 · 大理石雕砌与彩绘玻璃穹顶（1080p） | 星空夜景 · 彩绘玻璃穹顶、月影与 2K 星空（1080p） |
 |---|---|
 | ![黄昏入口全景](demo/01_courtyard_entrance_sunset.png) | ![星空穹顶全景](demo/14_courtyard_dome_night.png) |
 
@@ -74,7 +74,9 @@ flowchart LR
 6. **自主雕刻坐姿理毛赤狐（`fox_groom.glb`）**：由 [tools/build_grooming_fox.py](tools/build_grooming_fox.py) 在 Blender 4.5 中以 3.6 mm 体素融合雕刻出 46,726 三角面水密网格，Cycles 烘焙 1K 3D 程序化毛发 BaseColor/Normal/ARM，装配 18 骨骼与拓扑拉普拉斯平滑权重；在 `CourtyardScene` 中实现 `Groom`（10 s 抬爪舔毛 + 机警张望 + 侧身梳毛）与 `IdleAlert`（5 s 静息摆尾）的 `0.45 s` 四元数平滑交叉混合。
 7. **阴影感知半分辨率体积光柱（God Rays）**：`sun_shafts.frag` 在半分辨率沿视线对 4096² 方向光阴影图做 24 步抖动光线步进（Interleaved Gradient Noise），结合高度衰减、指数距离衰减与前向散射相函数，在延迟光照阶段做深度感知双边重建，以极低开销呈现出黄昏穿过石拱廊的柔和光束。
 8. **动态双层波纹 Fresnel 喷泉水面**：`FountainWater.cpp` 离线生成 256² 无缝整数频率切线空间斜率图，`water.frag` 在前向 Pass 中叠加两层反向滚动波纹与喷泉中心扩散同心波，按 Schlick Fresnel 混合双天空盒环境反射、受阴影调制的高光闪烁与两盏喷泉壁灯的水面碎金倒影。
-9. **庭院镂空石肋青铜穹顶与 2K 程序化星空**：在中央喷泉正上方横跨双侧柱廊增建双跨石质横拱、16 柱采光鼓座、16 肋石质与锻铜哥特花窗镂空穹顶及中央天窗灯笼尖顶（[tools/export_courtyard.py](tools/export_courtyard.py)），既透入黄昏光束与月光放射状花影，又完整框出自主生成的 2048×2048/面程序化星空（[tools/generate_crisp_night_sky.py](tools/generate_crisp_night_sky.py)，含无缝 3D 银河暗尘带、约 2.3 万颗 Moffat PSF 黑体色温星点与盈凸月晕，配合 `skybox.frag` 零级 Mip 采样保持锐利针尖星光）。
+9. **精细雕砌大理石材质与艳丽彩绘玻璃穹顶**：
+   - **大理石块精细度升级**（[tools/export_courtyard.py](tools/export_courtyard.py)）：离线程序化生成无缝 1K 卡拉拉金脉白大理石（`marble_white`）与深棕黑金大理石（`marble_dark`）完整 PBR 贴图（多尺度域扭曲矿物纹脉、交错砌块倒角灰缝、切线法线微晶体起伏、抛光低粗糙度与灰缝 AO），配合 16 槽古典凹槽石柱、24 柱浮雕喷泉台座、黑白大理石镶嵌黄铜罗盘广场与中轴菱纹步道，同时将主墙与地砖石材提升至 1.5K 细节。
+   - **艳丽半透明彩绘玻璃穹顶**（[StainedGlassDome.cpp](code/src/StainedGlassDome.cpp) + [stained_glass.frag](code/shaders/stained_glass.frag)）：精准贴合 16 跨 × 3 层穹顶石肋与 16 扇采光鼓座拱窗，在片元着色器中实时程序化绘制红宝石/紫晶/孔雀蓝/祖母绿/琥珀金玫瑰花窗、铅条镶边与手工玻璃厚度涟漪；支持日光逆光透射、HDR Bloom 辉光、Fresnel 天空反射与夜景灯火内照，同时保留中央 4.2 m 开放天窗直望 2K 针尖星空（[tools/generate_crisp_night_sky.py](tools/generate_crisp_night_sky.py)）与盈凸月。
 
 ---
 
@@ -82,15 +84,15 @@ flowchart LR
 
 测试平台：**NVIDIA GeForce RTX 4060 Laptop GPU** · OpenGL 3.3 Core · Visual Studio 2022 Release x64 · 全特效开启（4096² 阴影 + 32 采样 SSAO + 体积光 + 动态水面 + 16 动态光源 + 252 HDR 火星 + Bloom + FXAA），连续测量 300 帧均值（通过 `--1080p --benchmark` 与双缓冲 `GL_TIMESTAMP` 采集）：
 
-| 场景与时段 | 分辨率 | 实测帧率 | 帧耗时 | Shadow | G-Buffer | SSAO | Lighting+Shafts | Forward+Water | Bloom | ToneMap | FXAA | GPU 合计 |
+| 场景与时段 | 分辨率 | 实测帧率 | 帧耗时 | Shadow | G-Buffer | SSAO | Lighting+Shafts | Forward+Glass+Water | Bloom | ToneMap | FXAA | GPU 合计 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **暮光庭院 · 黄昏** | 1920×1080 | **128.2 FPS** | 7.80 ms | 0.76 ms | 1.87 ms | 1.81 ms | 0.73 ms | 0.07 ms | 0.37 ms | 0.10 ms | 0.12 ms | **5.83 ms** |
-| **暮光庭院 · 清晨** | 1920×1080 | **129.4 FPS** | 7.73 ms | 0.72 ms | 1.89 ms | 1.80 ms | 0.73 ms | 0.07 ms | 0.35 ms | 0.08 ms | 0.14 ms | **5.78 ms** |
-| **暮光庭院 · 夜景** | 1920×1080 | **132.5 FPS** | 7.55 ms | 0.78 ms | 1.86 ms | 1.82 ms | 0.53 ms | 0.07 ms | 0.31 ms | 0.07 ms | 0.15 ms | **5.59 ms** |
-| **温馨厨房 · 回归** | 1280×720 | **255 FPS** | 3.92 ms | — | — | — | — | — | — | — | — | 像素一致 (`177,119,64`) |
+| **暮光庭院 · 黄昏** | 1920×1080 | **125.8 FPS** | 7.95 ms | 0.85 ms | 1.89 ms | 1.72 ms | 0.70 ms | 0.09 ms | 0.33 ms | 0.07 ms | 0.11 ms | **5.75 ms** |
+| **暮光庭院 · 清晨** | 1920×1080 | **127.9 FPS** | 7.82 ms | 0.82 ms | 1.89 ms | 1.73 ms | 0.67 ms | 0.09 ms | 0.33 ms | 0.05 ms | 0.11 ms | **5.69 ms** |
+| **暮光庭院 · 夜景** | 1920×1080 | **129.2 FPS** | 7.74 ms | 0.88 ms | 1.90 ms | 1.72 ms | 0.49 ms | 0.09 ms | 0.32 ms | 0.07 ms | 0.10 ms | **5.58 ms** |
+| **温馨厨房 · 回归** | 1280×720 | **291 FPS** | 3.44 ms | — | — | — | — | — | — | — | — | 像素一致 (`177,119,64`) |
 
-- **场景几何规模**：暮光庭院（含镂空石肋穹顶）总计 **682,914 三角面**、**108 Draw Calls**（预算 ≤ 150 万面 / ≤ 800 DC）。
-- **运行时资源体积**：`code/resources/` 总计 **93.10 MB**（预算 ≤ 120 MB），零冗余旧资源。
+- **场景几何规模**：暮光庭院（含精雕大理石柱廊/镶嵌地面、镂空穹顶与彩绘玻璃）总计 **744,746 三角面**、**111 Draw Calls**（预算 ≤ 150 万面 / ≤ 800 DC）。
+- **运行时资源体积**：`code/resources/` 总计 **102.45 MB**（预算 ≤ 120 MB），零冗余旧资源。
 
 ---
 

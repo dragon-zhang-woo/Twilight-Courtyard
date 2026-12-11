@@ -3,6 +3,7 @@ from pathlib import Path
 import math
 from collections import defaultdict
 from math import sin, cos, pi
+import numpy as np
 import bpy
 import bmesh
 from mathutils import Matrix, Vector
@@ -188,20 +189,98 @@ def arch(u, d, span, spring, rise, top, depth, across=False, band=0.21):
         a, b = i * pi / 17 + 0.002, (i + 1) * pi / 17 - 0.002
         w = band * (1.36 if i == 8 else 1.0)
         outer = half + (0.115 if i == 8 else 0.066)
-        prism([xy(a, -0.014), xy(b, -0.014), xy(b, w), xy(a, w)], (d - outer, d + outer), 'trim', across)
+        prism([xy(a, -0.014), xy(b, -0.014), xy(b, w), xy(a, w)], (d - outer, d + outer), 'marble_white', across)
+
+
+def fluted_shaft(x, z, y0, y1, r0, r1, mat='marble_white', flutes=16, segs_per_flute=3):
+    """Build a sculpted fluted classical marble column shaft with crisp concave vertical channels."""
+    n = flutes * segs_per_flute
+    rings = []
+    for k in range(5):
+        t = k / 4.0
+        y = y0 + (y1 - y0) * t
+        # Subtle classical entasis swell
+        r_base = r0 * (1.0 - t) + r1 * t + 0.007 * sin(t * pi)
+        flute_amp = 0.011 * sin(t * pi) ** 0.45
+        ring_pts = []
+        for i in range(n):
+            ang = 2.0 * pi * i / n
+            # Concave flute trough between sharp arrises
+            phase = (i % segs_per_flute) / segs_per_flute
+            ch = sin(phase * pi)
+            r = r_base - flute_amp * ch
+            ring_pts.append((x + r * cos(ang), y, z + r * sin(ang)))
+        rings.append(ring_pts)
+    pts = [p for r in rings for p in r]
+    fs = [tuple(range(n)), tuple(range(4 * n, 5 * n))]
+    for j in range(0, 4 * n, n):
+        for i in range(n):
+            a, b = j + i, j + (i + 1) % n
+            fs.append((a, b, b + n, a + n))
+    solid(pts, fs, mat)
 
 
 def column(x, z):
-    box(x, 0.13, z, 0.88, 0.26, 0.88, 'border')
-    box(x, 0.315, z, 0.77, 0.11, 0.77, 'trim')
-    lathe(x, z, [(0.37, 0.36), (0.47, 0.36), (0.52, 0.305), (0.59, 0.295), (0.66, 0.258),
-                 (3.02, 0.215), (3.08, 0.26), (3.15, 0.26), (3.17, 0.225), (3.32, 0.34), (3.39, 0.34)], 'trim', 16)
-    box(x, 3.445, z, 0.74, 0.12, 0.74, 'border')
-    box(x, 3.55, z, 0.87, 0.10, 0.87, 'trim')
+    box(x, 0.13, z, 0.90, 0.26, 0.90, 'marble_dark')
+    box(x, 0.305, z, 0.80, 0.09, 0.80, 'marble_white')
+    # Classical Attic molded base (lower torus, scotia, upper torus)
+    lathe(x, z, [(0.35, 0.37), (0.42, 0.38), (0.47, 0.34), (0.52, 0.305),
+                 (0.57, 0.315), (0.62, 0.295), (0.67, 0.262)], 'marble_white', 24)
+    # 16-flute carved Carrara marble shaft
+    fluted_shaft(x, z, 0.67, 3.00, 0.256, 0.218, 'marble_white', flutes=16, segs_per_flute=3)
+    # Bronze astragal collar + molded marble echinus capital + dark marble abacus
+    lathe(x, z, [(2.99, 0.236), (3.04, 0.242), (3.07, 0.228)], 'bronze', 24)
+    lathe(x, z, [(3.06, 0.225), (3.12, 0.258), (3.19, 0.275), (3.30, 0.345), (3.39, 0.355)], 'marble_white', 24)
+    box(x, 3.445, z, 0.76, 0.12, 0.76, 'marble_dark')
+    box(x, 3.55, z, 0.88, 0.10, 0.88, 'marble_white')
 
 
-# Continuous PBR cobblestone courtyard floor (extends into outer south vestibule so no void shows)
+# Continuous 2K PBR cobblestone courtyard floor (extends into outer south vestibule so no void shows)
 box(0.0, -0.14, -2.5, 20.0, 0.28, 39.0, 'paver')
+
+# Inlaid Polished Veined Marble Courtyard Medallion & Processional Walkway Slabs
+# 1) Concentric marble compass-rose rings & radial marble flagstones around the central fountain (0, 2)
+ring(0, 2, 1.79, 2.08, 0.002, 0.024, 'marble_dark', 64)
+ring(0, 2, 2.08, 2.22, 0.002, 0.026, 'marble_white', 64)
+ring(0, 2, 2.22, 2.26, 0.004, 0.026, 'bronze', 64)
+ring(0, 2, 3.46, 3.50, 0.004, 0.026, 'bronze', 64)
+ring(0, 2, 3.50, 3.74, 0.002, 0.024, 'marble_dark', 64)
+ring(0, 2, 3.74, 3.92, 0.002, 0.022, 'marble_white', 64)
+# 16 radial inlaid marble compass rays linking inner & outer fountain rings
+for i in range(16):
+    ang = 2.0 * pi * i / 16
+    ca, sa = cos(ang), sin(ang)
+    p0 = (2.25 * ca, 0.015, 2.0 + 2.25 * sa)
+    p1 = (3.47 * ca, 0.015, 2.0 + 3.47 * sa)
+    mat_ray = 'marble_white' if (i % 2 == 0) else 'marble_dark'
+    # Build flat inlaid stone ray slab
+    nx, nz = -sa * 0.12, ca * 0.12
+    pts = [
+        (p0[0] - nx, 0.002, p0[2] - nz), (p0[0] + nx, 0.002, p0[2] + nz),
+        (p1[0] + nx * 1.45, 0.002, p1[2] + nz * 1.45), (p1[0] - nx * 1.45, 0.002, p1[2] - nz * 1.45),
+        (p0[0] - nx, 0.022, p0[2] - nz), (p0[0] + nx, 0.022, p0[2] + nz),
+        (p1[0] + nx * 1.45, 0.022, p1[2] + nz * 1.45), (p1[0] - nx * 1.45, 0.022, p1[2] - nz * 1.45),
+    ]
+    solid(pts, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat_ray)
+
+# 2) Central entrance-to-fountain & fountain-to-north inlaid veined marble promenade runners
+for z_seg, d_seg in ((-6.80, 9.50), (7.80, 3.80)):
+    box(0.0, 0.010, z_seg, 2.40, 0.020, d_seg, 'marble_white')
+    for side in (-1, 1):
+        box(side * 1.38, 0.011, z_seg, 0.34, 0.022, d_seg, 'marble_dark')
+        box(side * 1.20, 0.012, z_seg, 0.04, 0.024, d_seg, 'bronze')
+# Recessed dark-marble transverse joints & centered diamond medallions along south promenade
+for z_tile in (-10.6, -9.2, -7.8, -6.4, -5.0, -3.6, -2.2):
+    box(0.0, 0.014, z_tile, 2.38, 0.022, 0.068, 'marble_dark')
+    # Centered inlaid dark marble diamond emblem between slabs (cleanly proud of white slab, zero Z-fighting)
+    zm = z_tile + 0.70
+    if zm < -2.1:
+        r_d = 0.34
+        pts_d = [
+            (0.0, 0.008, zm - r_d), (r_d, 0.008, zm), (0.0, 0.008, zm + r_d), (-r_d, 0.008, zm),
+            (0.0, 0.025, zm - r_d), (r_d, 0.025, zm), (0.0, 0.025, zm + r_d), (-r_d, 0.025, zm),
+        ]
+        solid(pts_d, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], 'marble_dark')
 
 # East & West 6-bay colonnades
 for side in (-1, 1):
@@ -283,22 +362,37 @@ box(0.0, 6.93, 11.77, 19.65, 0.20, 0.84, 'trim')
 for i in range(-10, 11):
     box(i * 0.91, 6.28, 11.49, 0.58, 0.56, 0.19, 'ashlar')
 for j in range(3):
-    box(0.0, 0.075 + j * 0.15, 10.7 + j * 0.27, 4.4 - j * 0.28, 0.15, 2.5 - j * 0.54, 'trim')
+    box(0.0, 0.075 + j * 0.15, 10.7 + j * 0.27, 4.4 - j * 0.28, 0.15, 2.5 - j * 0.54, 'marble_white')
 
-# Central carved stone fountain at (0, 0, 2) with stepped circular basin & two sculpted tiers
-ring(0, 2, 1.79, 2.08, 0.002, 0.022, 'border')
-ring(0, 2, 2.08, 2.18, 0.002, 0.022, 'trim')
-ring(0, 2, 3.55, 3.74, 0.002, 0.022, 'border')
-lathe(0, 2, [(0.0, 1.78), (0.12, 1.78), (0.15, 1.61), (0.24, 1.61)], 'border', 48)
-ring(0, 2, 1.32, 1.50, 0.24, 0.36, 'ashlar', 48)
-ring(0, 2, 1.28, 1.58, 0.58, 0.10, 'trim', 48)
-ring(0, 2, 1.49, 1.54, 0.30, 0.09, 'border', 48)
+# Central carved veined-marble fountain at (0, 0, 2) with stepped marble plinth, fluted basin wall & sculpted tiers
+lathe(0, 2, [(0.0, 1.78), (0.12, 1.78), (0.15, 1.61), (0.24, 1.61)], 'marble_dark', 64)
+ring(0, 2, 1.32, 1.50, 0.24, 0.36, 'marble_white', 64)
+ring(0, 2, 1.28, 1.58, 0.58, 0.10, 'marble_white', 64)
+ring(0, 2, 1.51, 1.57, 0.65, 0.04, 'marble_dark', 64)
+ring(0, 2, 1.49, 1.54, 0.30, 0.09, 'marble_dark', 64)
+# 24 carved vertical marble basin pilasters + 8 bronze water-spout medallions around the outer fountain rim
+for i in range(24):
+    ang = 2.0 * pi * i / 24
+    ca, sa = cos(ang), sin(ang)
+    px, pz = 1.525 * ca, 2.0 + 1.525 * sa
+    nx, nz = -sa * 0.045, ca * 0.045
+    tx, tz = ca * 0.032, sa * 0.032
+    pts_p = [
+        (px - nx - tx, 0.24, pz - nz - tz), (px + nx - tx, 0.24, pz + nz - tz),
+        (px + nx + tx, 0.24, pz + nz + tz), (px - nx + tx, 0.24, pz - nz + tz),
+        (px - nx - tx, 0.59, pz - nz - tz), (px + nx - tx, 0.59, pz + nz - tz),
+        (px + nx + tx, 0.59, pz + nz + tz), (px - nx + tx, 0.59, pz - nz + tz),
+    ]
+    solid(pts_p, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], 'marble_white')
+    if i % 3 == 0:
+        box(1.56 * ca, 0.44, 2.0 + 1.56 * sa, 0.075, 0.095, 0.075, 'bronze')
 lathe(0, 2, [(0.25, 1.33), (0.56, 1.33)], 'pool', 48)
 lathe(0, 2, [(0.52, 0.50), (0.64, 0.50), (0.72, 0.35), (0.92, 0.23), (1.07, 0.26), (1.14, 0.43),
-             (1.27, 0.80), (1.34, 0.89), (1.42, 0.89), (1.45, 0.81)], 'trim', 48)
+             (1.27, 0.80), (1.34, 0.89), (1.42, 0.89), (1.45, 0.81)], 'marble_white', 64)
+lathe(0, 2, [(1.34, 0.90), (1.39, 0.91), (1.42, 0.90)], 'bronze', 48)
 lathe(0, 2, [(1.45, 0.23), (1.52, 0.26), (1.59, 0.16), (1.86, 0.13), (1.93, 0.24),
-             (2.06, 0.50), (2.12, 0.54), (2.18, 0.54), (2.21, 0.46)], 'trim', 32)
-lathe(0, 2, [(2.21, 0.10), (2.28, 0.14), (2.39, 0.18), (2.52, 0.12), (2.58, 0.03)], 'border', 24)
+             (2.06, 0.50), (2.12, 0.54), (2.18, 0.54), (2.21, 0.46)], 'marble_white', 48)
+lathe(0, 2, [(2.21, 0.10), (2.28, 0.14), (2.39, 0.18), (2.52, 0.12), (2.58, 0.03)], 'bronze', 24)
 
 # Wrought-iron sconce wall brackets aligned with LIGHT_sconce_* (Lantern_01 instances hang right under them!)
 for tag, (lx, ly, lz), yaw in sconce_coords:
@@ -410,11 +504,11 @@ def build_courtyard_dome(cx=0.0, cz=1.80):
             beam_3d(p_corner, p_mid, 0.42, 0.40, 'trim')
             beam_3d(p_mid, p_drum, 0.42, 0.40, 'trim')
 
-    # 3) Carved Stone Clerestory Drum (Lower cornice, 16 open-arched pilasters, upper dentil cornice)
-    ring(cx, cz, r_drum - 0.28, r_drum + 0.28, y_drum_base - 0.08, 0.20, 'trim', 64)
-    ring(cx, cz, r_drum - 0.22, r_drum + 0.22, y_drum_base + 0.12, 0.16, 'border', 64)
-    ring(cx, cz, r_drum - 0.22, r_drum + 0.22, y_drum_top - 0.12, 0.14, 'border', 64)
-    ring(cx, cz, r_drum - 0.34, r_drum + 0.34, y_drum_top + 0.02, 0.22, 'trim', 64)
+    # 3) Carved Marble Clerestory Drum (Lower cornice, 16 open-arched pilasters, upper dentil cornice)
+    ring(cx, cz, r_drum - 0.28, r_drum + 0.28, y_drum_base - 0.08, 0.20, 'marble_white', 64)
+    ring(cx, cz, r_drum - 0.22, r_drum + 0.22, y_drum_base + 0.12, 0.16, 'marble_dark', 64)
+    ring(cx, cz, r_drum - 0.22, r_drum + 0.22, y_drum_top - 0.12, 0.14, 'marble_dark', 64)
+    ring(cx, cz, r_drum - 0.34, r_drum + 0.34, y_drum_top + 0.02, 0.22, 'marble_white', 64)
 
     n_ribs = 16
     for i in range(n_ribs):
@@ -460,10 +554,10 @@ def build_courtyard_dome(cx=0.0, cz=1.80):
             rib_pts.append((cx + r * ca, y, cz + r * sa))
         for s in range(n_steps):
             t_mid = (s + 0.5) / n_steps
-            # Gracefully tapers from robust base rib to slender crown rib
+            # Gracefully tapers from robust base rib to slender crown rib (carved Carrara marble!)
             w_stone = 0.24 - 0.08 * t_mid
             h_stone = 0.30 - 0.09 * t_mid
-            beam_3d(rib_pts[s], rib_pts[s + 1], w_stone, h_stone, 'trim')
+            beam_3d(rib_pts[s], rib_pts[s + 1], w_stone, h_stone, 'marble_white')
             # Outer bronze spine crest + inner bronze filigree molding along every rib!
             p0_in = (rib_pts[s][0] - 0.15 * ca, rib_pts[s][1] - 0.08, rib_pts[s][2] - 0.15 * sa)
             p1_in = (rib_pts[s + 1][0] - 0.15 * ca, rib_pts[s + 1][1] - 0.08, rib_pts[s + 1][2] - 0.15 * sa)
@@ -627,20 +721,168 @@ def make_pool_mat():
     return mat
 
 
+def make_procedural_marble_mat(mat_name, light=True, size=1024, seed=42):
+    """Synthesize a crisp seamless carved veined marble ashlar PBR set (BaseColor, Tangent Normal, ARM).
+    Features multi-octave domain-warped mineral veining, subtle per-slab color variation, beveled
+    masonry joints with deep AO, and polished marble faces (roughness ~0.18..0.28) vs matte grout."""
+    rng = np.random.default_rng(seed)
+    g = 32
+    lut = rng.random((g, g), dtype=np.float32)
+
+    def noise2d(x, y, freq):
+        px = (x * freq) % g
+        py = (y * freq) % g
+        x0 = np.floor(px).astype(np.int32); y0 = np.floor(py).astype(np.int32)
+        fx = px - x0; fy = py - y0
+        fx = fx * fx * (3.0 - 2.0 * fx); fy = fy * fy * (3.0 - 2.0 * fy)
+        x1 = (x0 + 1) % g; y1 = (y0 + 1) % g
+        c00 = lut[y0, x0]; c10 = lut[y0, x1]; c01 = lut[y1, x0]; c11 = lut[y1, x1]
+        return (c00 * (1 - fx) + c10 * fx) * (1 - fy) + (c01 * (1 - fx) + c11 * fx) * fy
+
+    def fbm2d(x, y, f0=3.0, octs=5):
+        v = np.zeros_like(x, dtype=np.float32)
+        a, f, s = 0.5, f0, 0.0
+        for k in range(octs):
+            v += a * noise2d(x + k * 3.17, y + k * 7.41, f)
+            s += a; a *= 0.52; f *= 2.0
+        return v / s
+
+    t = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)
+    uu, vv = np.meshgrid(t, t)
+
+    # Staggered dressed marble ashlar blocks (4 courses x 2 wide slabs)
+    rows, cols = 4, 2
+    row_id = np.floor(vv * rows).astype(np.int32)
+    u_shift = (uu * cols + (row_id % 2) * 0.5) % cols
+    col_id = np.floor(u_shift).astype(np.int32)
+    bu = u_shift - col_id
+    bv = (vv * rows) - row_id
+
+    # Deterministic per-block veining offset & slight quarry tone shift
+    blk_hash = ((row_id * 37 + col_id * 91 + seed) % 97) / 97.0
+    u_blk = (uu + blk_hash * 0.37) % 1.0
+    v_blk = (vv + blk_hash * 0.61) % 1.0
+
+    # Domain-warped organic Carrara / Calacatta marble veins
+    w1 = fbm2d(u_blk, v_blk, f0=4.0, octs=5)
+    w2 = fbm2d(u_blk + w1 * 0.25, v_blk - w1 * 0.22, f0=8.0, octs=4)
+    vein_primary = np.abs(np.sin((u_blk * 3.0 + v_blk * 2.0 + w1 * 2.6 + w2 * 0.9) * math.pi))
+    vein_primary = np.power(1.0 - vein_primary, 7.5)
+    vein_fine = np.abs(np.sin((u_blk * 5.0 - v_blk * 4.0 + w2 * 3.4) * math.pi))
+    vein_fine = np.power(1.0 - vein_fine, 12.0)
+    mineral_cloud = fbm2d(u_blk + 2.3, v_blk + 5.1, f0=6.0, octs=4)
+
+    # Crisp beveled ashlar stone block edges + chiseled mortar crevices
+    du = np.minimum(bu, 1.0 - bu) * (rows / cols)
+    dv = np.minimum(bv, 1.0 - bv)
+    edge_d = np.minimum(du, dv)
+    grout_w = 0.014
+    bevel_w = 0.048
+    bevel_h = np.clip((edge_d - grout_w) / (bevel_w - grout_w), 0.0, 1.0)
+    bevel_h = bevel_h * bevel_h * (3.0 - 2.0 * bevel_h)
+    is_grout = 1.0 - np.clip((edge_d - grout_w * 0.6) / (grout_w * 0.7), 0.0, 1.0)
+
+    # Height field for crisp tangent-space normal map (beveled stone slabs + subtle crystal grain + vein relief)
+    micro_grain = fbm2d(uu, vv, f0=32.0, octs=3)
+    height = bevel_h * 0.82 + (micro_grain - 0.5) * 0.045 - vein_primary * 0.032 - vein_fine * 0.020
+    dh_dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 4.2
+    dh_dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 4.2
+    # OpenGL tangent normal (+Y up -> flip dy sign because row 0 is top of image)
+    nx = -dh_dx; ny = dh_dy; nz = np.ones_like(nx)
+    nlen = np.sqrt(nx * nx + ny * ny + nz * nz)
+    nor_rgb = np.stack([(nx / nlen) * 0.5 + 0.5, (ny / nlen) * 0.5 + 0.5, (nz / nlen) * 0.5 + 0.5], axis=-1)
+
+    if light:
+        # Warm Italian Calacatta / Carrara ivory marble with slate-grey & subtle honey-gold veins
+        base_col = np.array([0.86, 0.83, 0.78], dtype=np.float32) * (0.93 + 0.12 * blk_hash[..., None])
+        cloud_col = np.array([0.74, 0.71, 0.67], dtype=np.float32)
+        vein_col  = np.array([0.44, 0.43, 0.45], dtype=np.float32)
+        gold_col  = np.array([0.66, 0.54, 0.36], dtype=np.float32)
+        grout_col = np.array([0.36, 0.33, 0.29], dtype=np.float32)
+        col = base_col * (1.0 - 0.22 * mineral_cloud[..., None]) + cloud_col * (0.22 * mineral_cloud[..., None])
+        col = col * (1.0 - 0.62 * vein_primary[..., None]) + vein_col * (0.62 * vein_primary[..., None])
+        col = col * (1.0 - 0.45 * vein_fine[..., None]) + gold_col * (0.45 * vein_fine[..., None])
+        col = col * (1.0 - is_grout[..., None]) + grout_col * is_grout[..., None]
+        rough = np.clip(0.30 + 0.10 * mineral_cloud + 0.14 * vein_primary + 0.50 * is_grout, 0.25, 0.90)
+    else:
+        # Polished Nero Marquina / Dark Emperador marble with warm ivory-gold calcite veining
+        base_col = np.array([0.20, 0.19, 0.20], dtype=np.float32) * (0.88 + 0.22 * blk_hash[..., None])
+        cloud_col = np.array([0.28, 0.25, 0.23], dtype=np.float32)
+        vein_col  = np.array([0.82, 0.76, 0.64], dtype=np.float32)
+        gold_col  = np.array([0.76, 0.58, 0.34], dtype=np.float32)
+        grout_col = np.array([0.11, 0.10, 0.095], dtype=np.float32)
+        col = base_col * (1.0 - 0.28 * mineral_cloud[..., None]) + cloud_col * (0.28 * mineral_cloud[..., None])
+        col = col * (1.0 - 0.62 * vein_primary[..., None]) + vein_col * (0.62 * vein_primary[..., None])
+        col = col * (1.0 - 0.48 * vein_fine[..., None]) + gold_col * (0.48 * vein_fine[..., None])
+        col = col * (1.0 - is_grout[..., None]) + grout_col * is_grout[..., None]
+        rough = np.clip(0.26 + 0.10 * mineral_cloud + 0.12 * vein_primary + 0.56 * is_grout, 0.22, 0.90)
+
+    ao = np.clip(0.45 + 0.55 * bevel_h - 0.10 * is_grout, 0.32, 1.0)
+    arm_rgb = np.stack([ao, rough, np.zeros_like(ao)], axis=-1)
+
+    marble_dir = ROOT / 'art_src/marble_tex'
+    marble_dir.mkdir(parents=True, exist_ok=True)
+
+    def make_bpy_img(name, arr_rgb, non_color=False):
+        img = bpy.data.images.new(name, width=size, height=size, alpha=False)
+        img.colorspace_settings.name = 'Non-Color' if non_color else 'sRGB'
+        rgba = np.ones((size, size, 4), dtype=np.float32)
+        rgba[:, :, :3] = np.clip(arr_rgb[::-1, :, :], 0.0, 1.0)
+        img.pixels.foreach_set(rgba.ravel())
+        img.update()
+        img.filepath_raw = str(marble_dir / f'{name}.png')
+        img.file_format = 'PNG'
+        img.save()
+        img.pack()
+        return img
+
+    img_d = make_bpy_img(f'{mat_name}_diff', col, non_color=False)
+    img_n = make_bpy_img(f'{mat_name}_nor',  nor_rgb, non_color=True)
+    img_a = make_bpy_img(f'{mat_name}_arm',  arm_rgb, non_color=True)
+
+    mat = bpy.data.materials.new(mat_name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled')
+    bsdf.inputs['Metallic'].default_value = 0.0
+    nt.links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
+
+    td = nt.nodes.new('ShaderNodeTexImage'); td.image = img_d
+    nt.links.new(td.outputs['Color'], bsdf.inputs['Base Color'])
+
+    ta = nt.nodes.new('ShaderNodeTexImage'); ta.image = img_a
+    sep = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(ta.outputs['Color'], sep.inputs['Color'])
+    nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
+    ao_node = nt.nodes.new('ShaderNodeGroup'); ao_node.node_tree = get_gltf_ao_group()
+    nt.links.new(sep.outputs['Red'], ao_node.inputs['Occlusion'])
+
+    tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = img_n
+    nmap = nt.nodes.new('ShaderNodeNormalMap'); nmap.inputs['Strength'].default_value = 0.92
+    nt.links.new(tn.outputs['Color'], nmap.inputs['Color'])
+    nt.links.new(nmap.outputs['Normal'], bsdf.inputs['Normal'])
+    return mat
+
+
 materials = {
-    'paver':  make_pbr_stone_mat('paver',  'cobblestone_floor_001', tint=(0.94, 0.91, 0.88), normal_str=0.90, max_size=1024),
-    'ashlar': make_pbr_stone_mat('ashlar', 'medieval_blocks_03',    tint=(0.96, 0.91, 0.84), normal_str=0.85, max_size=1024),
-    'trim':   make_pbr_stone_mat('trim',   'stone_wall',            tint=(1.00, 0.96, 0.90), normal_str=0.72, max_size=1024),
-    'border': make_pbr_stone_mat('border', 'castle_wall_slates',    tint=(0.78, 0.76, 0.74), normal_str=0.82, max_size=1024),
-    'inset':  make_pbr_stone_mat('inset',  'castle_wall_slates',    tint=(0.45, 0.43, 0.42), normal_str=0.75, max_size=512),
-    'bronze': make_bronze_mat(),
-    'pool':   make_pool_mat(),
+    'paver':        make_pbr_stone_mat('paver',  'cobblestone_floor_001', tint=(0.94, 0.91, 0.88), normal_str=0.95, max_size=1536),
+    'ashlar':       make_pbr_stone_mat('ashlar', 'medieval_blocks_03',    tint=(0.96, 0.91, 0.84), normal_str=0.92, max_size=1536),
+    'trim':         make_pbr_stone_mat('trim',   'stone_wall',            tint=(1.00, 0.96, 0.90), normal_str=0.78, max_size=1024),
+    'border':       make_pbr_stone_mat('border', 'castle_wall_slates',    tint=(0.78, 0.76, 0.74), normal_str=0.86, max_size=1024),
+    'inset':        make_pbr_stone_mat('inset',  'castle_wall_slates',    tint=(0.45, 0.43, 0.42), normal_str=0.75, max_size=512),
+    'marble_white': make_procedural_marble_mat('marble_white', light=True,  size=1024, seed=101),
+    'marble_dark':  make_procedural_marble_mat('marble_dark',  light=False, size=1024, seed=202),
+    'bronze':       make_bronze_mat(),
+    'pool':         make_pool_mat(),
 }
 
 # Physical UV tile size (in metres per repeat) per material
 tile_meters = {
-    'paver': 2.6, 'ashlar': 3.0, 'trim': 2.2, 'border': 2.6,
-    'inset': 2.6, 'bronze': 1.0, 'pool': 2.0,
+    'paver': 2.0, 'ashlar': 2.3, 'trim': 1.85, 'border': 2.2,
+    'inset': 2.4, 'marble_white': 1.6, 'marble_dark': 1.6,
+    'bronze': 1.0, 'pool': 2.0,
 }
 
 
@@ -674,9 +916,9 @@ for name, (verts, faces) in parts.items():
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     mesh.materials.append(materials[name])
-    if name in ('trim', 'border', 'bronze'):
+    if name in ('trim', 'border', 'marble_white', 'marble_dark', 'bronze'):
         bevel = obj.modifiers.new('Edge highlights', 'BEVEL')
-        bevel.width = 0.012 if name != 'bronze' else 0.003
+        bevel.width = 0.008 if name in ('marble_white', 'marble_dark') else (0.012 if name != 'bronze' else 0.003)
         bevel.segments = 2
         bevel.limit_method = 'ANGLE'
         bevel.angle_limit = 0.65

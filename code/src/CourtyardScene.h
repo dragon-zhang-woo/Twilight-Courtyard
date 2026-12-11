@@ -3,6 +3,7 @@
 #include "FountainWater.h"
 #include "IScene.h"
 #include "Model.h"
+#include "StainedGlassDome.h"
 
 #include <string>
 #include <vector>
@@ -48,6 +49,7 @@ private:
     Animator foxAnimator;
     EmberSystem emberSys;
     FountainWater water;
+    StainedGlassDome stainedGlass;
 
     Views views{};
     std::vector<LampRig> lamps;
