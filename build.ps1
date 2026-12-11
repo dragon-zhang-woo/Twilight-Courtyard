@@ -7,12 +7,10 @@ param([string]$Config = 'Release', [switch]$Package)
 $ErrorActionPreference = 'Stop'
 $root   = $PSScriptRoot
 $build  = Join-Path $root 'build'
-$vsInst = 'D:/vs2022setup/VS_2022_Software,version=17.14.36705.20'
-
-if (-not (Test-Path (Join-Path $build 'CMakeCache.txt'))) {
-    cmake -S (Join-Path $root 'code') -B $build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_GENERATOR_INSTANCE=$vsInst"
-    if ($LASTEXITCODE) { throw 'configure failed' }
-}
+# Let CMake discover VS 2022 on each checkout. Configure before MSBuild so
+# newly added source files participate in the very first incremental build.
+cmake -S (Join-Path $root 'code') -B $build -G "Visual Studio 17 2022" -A x64
+if ($LASTEXITCODE) { throw 'configure failed' }
 cmake --build $build --config $Config --target CGFinalProject -- /m:1 /nr:false /v:minimal
 if ($LASTEXITCODE) { throw 'build failed' }
 
