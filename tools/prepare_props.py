@@ -89,6 +89,12 @@ target_h = 0.52  # 52 cm medieval wrought-brass lantern
 s = target_h / max(ext.z, 1e-4)
 shift_and_scale(meshes, s, -core)
 
+# Light decimation on high-poly brass shell keeps 14 instanced lanterns fast while preserving silhouette
+for o in meshes:
+    if 'glass' not in o.name.lower():
+        dec = o.modifiers.new('Optimize', 'DECIMATE')
+        dec.ratio = 0.50
+
 # Convert glass material to warm glowing frosted glass so deferred PBR + Bloom looks authentic
 for mat in bpy.data.materials:
     if 'glass' in mat.name.lower():

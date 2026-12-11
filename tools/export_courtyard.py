@@ -61,20 +61,30 @@ views = [
 for name, pos, target in views:
     marker('CAM_' + name, pos, target)
 
-# 8 wall/column sconces: 6 along the east & west colonnades + 2 flanking the foreground entrance arch
+# 14 wall/column sconces: 10 along east & west colonnades + 2 foreground entrance + 2 north end arcade
 sconce_coords = [
     ('W1', (-5.42, 2.42, -7.2),  90.0),
+    ('W2', (-5.42, 2.42, -3.6),  90.0),
     ('W3', (-5.42, 2.42,  0.0),  90.0),
+    ('W4', (-5.42, 2.42,  3.6),  90.0),
     ('W5', (-5.42, 2.42,  7.2),  90.0),
     ('E1', ( 5.42, 2.42, -7.2), -90.0),
+    ('E2', ( 5.42, 2.42, -3.6), -90.0),
     ('E3', ( 5.42, 2.42,  0.0), -90.0),
+    ('E4', ( 5.42, 2.42,  3.6), -90.0),
     ('E5', ( 5.42, 2.42,  7.2), -90.0),
     ('SW', (-2.42, 2.42, -11.35), 0.0),
     ('SE', ( 2.42, 2.42, -11.35), 0.0),
+    ('NW', (-3.60, 2.42,  10.95), 180.0),
+    ('NE', ( 3.60, 2.42,  10.95), 180.0),
 ]
 for tag, pos, yaw in sconce_coords:
     marker(f'LIGHT_sconce_{tag}', pos, yaw_deg=yaw)
     marker(f'EMBER_sconce_{tag}', pos, yaw_deg=yaw)
+
+# 2 warm architectural uplights rimming the central fountain (total = 16 dynamic lights)
+marker('LIGHT_fountain_W', (-1.58, 0.85, 2.0))
+marker('LIGHT_fountain_E', ( 1.58, 0.85, 2.0))
 
 # Fox patrol ring around the central fountain
 for i in range(12):
@@ -300,6 +310,11 @@ for tag, (lx, ly, lz), yaw in sconce_coords:
         box( 5.68, ly + 0.36, lz, 0.58, 0.055, 0.065, 'bronze')
         box( 5.92, ly + 0.24, lz, 0.07, 0.32, 0.12, 'bronze')
         box( 5.42, ly + 0.32, lz, 0.04, 0.10, 0.04, 'bronze')
+    elif tag.startswith('N'):
+        # North arcade column brackets (columns sit at z = 11.53)
+        box(lx, ly + 0.36, 11.24, 0.065, 0.055, 0.58, 'bronze')
+        box(lx, ly + 0.24, 11.48, 0.12, 0.32, 0.07, 'bronze')
+        box(lx, ly + 0.32, lz, 0.04, 0.10, 0.04, 'bronze')
     else:
         # South entrance wall brackets (mounted on z = -11.68 inner face)
         box(lx, ly + 0.36, -11.52, 0.065, 0.055, 0.42, 'bronze')
