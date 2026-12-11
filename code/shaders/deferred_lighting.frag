@@ -24,6 +24,7 @@ uniform float uDirLightIntensity;
 uniform vec3 uSkyAmbient;
 uniform vec3 uGroundAmbient;
 uniform float uAmbientIntensity;
+uniform float uSkyReflectBlend;
 
 // Deferred point lights
 const int MAX_POINT_LIGHTS = 24;
@@ -210,7 +211,7 @@ void main() {
         vec3 R = reflect(-V, N);
         vec3 skyRefl = textureLod(uSkybox, R, mix(2.5, 6.5, roughness)).rgb;
         vec3 warmIndoorBounce = mix(vec3(0.36, 0.24, 0.14), vec3(0.75, 0.58, 0.38), R.y * 0.5 + 0.5);
-        vec3 envRefl = mix(warmIndoorBounce, skyRefl, 0.25);
+        vec3 envRefl = mix(warmIndoorBounce, skyRefl, clamp(uSkyReflectBlend, 0.0, 1.0));
         vec3 specIBL = envRefl * F * (0.35 + 0.55 * (1.0 - roughness));
         ambient = (kD * albedo * hemi + specIBL) * ao;
     } else {

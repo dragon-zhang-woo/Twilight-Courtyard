@@ -332,7 +332,7 @@ bool Model::load(const std::string& path) {
         glm::mat4 cur = parentXform * toGlm(node->mTransformation);
         // Match static meshes in model space, including the root transform exactly once.
         const std::string nodeName = node->mName.C_Str();
-        for (auto prefix : {"LIGHT_", "PATH_", "STOP_", "CAM_", "EMBER_"}) {
+        for (auto prefix : {"LIGHT_", "PATH_", "STOP_", "CAM_", "EMBER_", "PROP_"}) {
             if (nodeName.rfind(prefix, 0) == 0) {
                 markers.emplace_back(nodeName, cur);
                 break;

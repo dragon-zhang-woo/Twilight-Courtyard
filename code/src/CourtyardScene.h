@@ -14,8 +14,13 @@ public:
     std::optional<ShadowFit> shadowBounds() const override {
         return ShadowFit{architecture.boundsMin, architecture.boundsMax};
     }
+
 private:
     Model architecture, layout;
+    Model lanternModel, planterModel, fernModel;
     Views views{};
     std::vector<PointLight> lights;
+    std::vector<glm::mat4> lanternTransforms;
+    std::vector<glm::mat4> planterTransforms;
+    std::vector<glm::mat4> fernTransforms;
 };

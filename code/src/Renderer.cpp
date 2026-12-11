@@ -333,6 +333,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     lightingShader.setFloat("uDirLightIntensity", env.sunIntensity * cfg.sunIntensityScale);
     lightingShader.setVec3("uSkyAmbient", env.skyAmbient);
     lightingShader.setVec3("uGroundAmbient", env.groundAmbient);
+    lightingShader.setFloat("uSkyReflectBlend", env.skyReflectBlend);
     lightingShader.setFloat("uAmbientIntensity", env.ambientIntensity);
     lightingShader.setInt("uUsePBR", cfg.usePBR ? 1 : 0);
     lightingShader.setInt("uEnableShadows", cfg.enableShadows ? 1 : 0);

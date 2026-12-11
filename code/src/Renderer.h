@@ -43,6 +43,7 @@ struct EnvironmentLighting {
     glm::vec3 groundAmbient{0.26f, 0.19f, 0.14f};
     float ambientIntensity = 0.55f;
     float emissiveScale = 1.0f;
+    float skyReflectBlend = 0.25f;  // 0.25 warm indoor bounce (Kitchen), ~0.88 open sky (Courtyard)
     glm::vec3 steamTint{1.0f, 0.94f, 0.86f};
 };
 
