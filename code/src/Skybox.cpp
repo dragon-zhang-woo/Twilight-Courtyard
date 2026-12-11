@@ -25,8 +25,8 @@ bool Skybox::init(const std::string& baseDir) {
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
     glBindVertexArray(0);
 
-    const char* names[4] = {"sunset", "morning", "night", "space"};
-    for (int i = 0; i < 4; ++i) {
+    const char* names[3] = {"sunset", "morning", "night"};
+    for (int i = 0; i < 3; ++i) {
         std::string dir = baseDir + "/" + names[i] + "/";
         std::array<std::string, 6> faces = {
             dir + "px.png", dir + "nx.png", dir + "py.png",
@@ -38,7 +38,7 @@ bool Skybox::init(const std::string& baseDir) {
 }
 
 GLuint Skybox::cubemapId(int presetIndex) const {
-    return cubemaps[std::clamp(presetIndex, 0, 3)];
+    return cubemaps[std::clamp(presetIndex, 0, 2)];
 }
 
 void Skybox::draw(const glm::mat4& view, const glm::mat4& proj, int presetIndex, float bloomThreshold) const {

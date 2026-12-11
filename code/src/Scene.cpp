@@ -1,4 +1,5 @@
 #include "Scene.h"
+#include <imgui.h>
 #include "Shader.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -30,7 +31,6 @@ const std::vector<glm::vec3> kFoxWaypoints = {
 }  // namespace
 
 bool CozyKitchenScene::init() {
-    if (!sky.init("resources/skybox")) return false;
     // Steam rises from the copper soup pot on the front-left glowing burner (0.05, 1.07, -2.22)
     if (!steamSys.init(glm::vec3(0.05f, 1.07f, -2.22f), 56)) return false;
     if (!atmoFx.init(76)) return false;
@@ -118,7 +118,7 @@ void CozyKitchenScene::update(float dt, float elapsedTime) {
     }
 }
 
-void CozyKitchenScene::draw(const Shader& shader, bool bindMaterials) const {
+void CozyKitchenScene::drawOpaque(const Shader& shader, bool bindMaterials) const {
     // Draw all static Assimp models
     shader.setInt("uUseSkinning", 0);
     for (const auto& inst : statics) {
@@ -137,7 +137,7 @@ void CozyKitchenScene::draw(const Shader& shader, bool bindMaterials) const {
     }
 }
 
-EnvironmentLighting CozyKitchenScene::buildEnvironment(int timePreset) const {
+EnvironmentLighting CozyKitchenScene::environment(int timePreset) const {
     EnvironmentLighting env;
     if (timePreset == 0) {
         // Golden Sunset (default cozy mood!)
@@ -174,7 +174,7 @@ EnvironmentLighting CozyKitchenScene::buildEnvironment(int timePreset) const {
     return env;
 }
 
-std::vector<PointLight> CozyKitchenScene::buildPointLights(int timePreset, float t) const {
+std::vector<PointLight> CozyKitchenScene::pointLights(int timePreset, float t) const {
     // Indoor lights glow warmer and stronger at Sunset and Night
     const float lampScale = (timePreset == 1) ? 0.35f : (timePreset == 0 ? 1.05f : 1.55f);
     const float candleFlicker = 0.92f + 0.08f * std::sin(t * 7.3f) * std::cos(t * 11.1f);
@@ -209,4 +209,37 @@ std::vector<PointLight> CozyKitchenScene::buildPointLights(int timePreset, float
     lights.push_back({{-2.55f, 1.78f,  0.48f}, winCol, winInt, 5.2f});
 
     return lights;
+}
+
+Views CozyKitchenScene::cameraPresets() const {
+    Views views = {{
+    {"1. Cozy Overview",   { 0.05f, 1.05f, -0.35f}, 6.1f,  39.0f, 23.0f},
+    {"2. Island & Candle", { 0.25f, 0.98f,  0.75f}, 2.4f,  52.0f, 18.0f},
+    {"3. Stove & Steam",   { 0.20f, 1.20f, -2.15f}, 2.5f,  68.0f, 14.0f},
+    {"4. Window & Sink",   {-2.10f, 1.25f,  0.15f}, 3.0f,  15.0f, 16.0f},
+    {"5. Animated Fox",    { 0.00f, 0.35f,  0.60f}, 2.1f,  18.0f, 22.0f},
+    }};
+    views[4].target = foxPos + glm::vec3(0, 0.28f, 0);
+    return views;
+}
+
+void CozyKitchenScene::drawForward(const glm::mat4& view, const glm::mat4& proj,
+        const glm::vec3& eye, const EnvironmentLighting& env, const RenderSettings& cfg) const {
+    if (cfg.enableSunbeams)
+        atmoFx.draw(view, proj, eye, glm::normalize(env.sunDir), env.sunColor, cfg.timePreset);
+    if (cfg.enableSteam) steamSys.draw(view, proj, env.steamTint);
+}
+
+void CozyKitchenScene::onGui(RenderSettings& cfg) {
+    ImGui::Checkbox("Window Sunbeams & Dust", &cfg.enableSunbeams);
+    ImGui::Checkbox("Simmering Pot Steam", &cfg.enableSteam);
+    if (ImGui::CollapsingHeader("Skeletal Animation (Fox.glb)")) {
+        ImGui::Checkbox("Auto Patrol Kitchen", &foxAutoPatrol);
+        ImGui::Checkbox("Pause Animation", &animator.paused);
+        ImGui::SliderFloat("Anim Speed", &animator.speed, 0.2f, 2.5f);
+        if (!foxAutoPatrol && animator.clipCount() > 0) {
+            const char* clipLabels[] = {"Survey", "Walk", "Run"};
+            ImGui::Combo("Clip", &foxManualClip, clipLabels, std::min(animator.clipCount(), 3));
+        }
+    }
 }

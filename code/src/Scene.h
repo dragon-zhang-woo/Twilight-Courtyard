@@ -2,7 +2,7 @@
 #include "AtmosphereFX.h"
 #include "Model.h"
 #include "Renderer.h"
-#include "Skybox.h"
+#include "IScene.h"
 #include "SteamSystem.h"
 
 #include <glm/glm.hpp>
@@ -15,26 +15,22 @@ struct StaticInstance {
     std::string label;
 };
 
-class CozyKitchenScene {
+class CozyKitchenScene final : public IScene {
 public:
-    bool init();
-    void update(float dt, float elapsedTime);
-    void draw(const Shader& shader, bool bindMaterials) const;
-
-    EnvironmentLighting buildEnvironment(int timePreset) const;
-    std::vector<PointLight> buildPointLights(int timePreset, float elapsedTime) const;
-
-    const Skybox& skybox() const { return sky; }
-    const SteamSystem& steam() const { return steamSys; }
-    const AtmosphereFX& atmosphere() const { return atmoFx; }
-    Animator& foxAnimator() { return animator; }
-    const Animator& foxAnimator() const { return animator; }
-
-    bool foxAutoPatrol = true;
-    int foxManualClip = 1;  // 0=Survey, 1=Walk, 2=Run
-    glm::vec3 foxWorldPos() const { return foxPos; }
+    const char* name() const override { return "Cozy Kitchen"; }
+    bool init() override;
+    void update(float dt, float elapsedTime) override;
+    void drawOpaque(const Shader&, bool) const override;
+    void drawForward(const glm::mat4&, const glm::mat4&, const glm::vec3&,
+                     const EnvironmentLighting&, const RenderSettings&) const override;
+    EnvironmentLighting environment(int timePreset) const override;
+    std::vector<PointLight> pointLights(int timePreset, float elapsedTime) const override;
+    Views cameraPresets() const override;
+    void onGui(RenderSettings&) override;
 
 private:
+    bool foxAutoPatrol = true;
+    int foxManualClip = 1;  // 0=Survey, 1=Walk, 2=Run
     Model kitchenModel;
     Model avocadoModel;
     Model bottleModel;
@@ -44,7 +40,6 @@ private:
 
     std::vector<StaticInstance> statics;
     Animator animator;
-    Skybox sky;
     SteamSystem steamSys;
     AtmosphereFX atmoFx;
 

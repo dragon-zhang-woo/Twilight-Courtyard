@@ -12,6 +12,6 @@ public:
 
 private:
     GLuint vao = 0, vbo = 0;
-    GLuint cubemaps[4] = {0, 0, 0, 0};  // 0: Sunset, 1: Morning, 2: Night, 3: Deep Space
+    GLuint cubemaps[3] = {};
     Shader shader;
 };

@@ -1,12 +1,3 @@
-// OpenGL 3.3+ RTX Ultra Deferred PBR Multi-Scene Renderer
-// Active Scenes:
-//   0. Cyberpunk: Edgerunners - David & Lucy on the Moon Gazing at Earth (Default)
-//   1. Cozy Kitchen (L-shaped Warm Kitchen Diorama)
-// Pipeline: Force RTX 4060 (NvOptimusEnablement), 4096px Poisson Soft Shadows,
-//           Deferred MRT G-Buffer, Full-Res 32x SSAO + Bilateral Blur,
-//           Cook-Torrance PBR / Blinn-Phong toggle, Assimp Static & Skeletal Animation,
-//           Multi-layer Rotating NASA Earth + Rayleigh Atmosphere Halo,
-//           HDR + 10-pass Bloom + ACES Tone Mapping + FXAA + ImGui Studio Controls.
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 
@@ -15,7 +6,9 @@
 #include <imgui_impl_opengl3.h>
 
 #include "Camera.h"
-#include "MoonScene.h"
+#include "CourtyardScene.h"
+#include "Skybox.h"
+#include <memory>
 #include "Renderer.h"
 #include "Scene.h"
 
@@ -55,42 +48,9 @@ void chdirToExecutable() {
 #endif
 }
 
-struct CameraPreset {
-    const char* name;
-    glm::vec3 target;
-    float dist;
-    float yaw;
-    float pitch;
-};
-
-// Scene 0: Edgerunners Moon Presets
-const CameraPreset kMoonPresets[] = {
-    {"1. Iconic Earthrise (Ref)", { 0.00f, 0.56f, -0.05f}, 2.65f,  90.0f,  9.5f},
-    {"2. David & Lucy Close-up",  { 0.00f, 0.55f,  0.02f}, 1.72f,  90.0f, 11.0f},
-    {"3. Side Silhouette",        { 0.00f, 0.45f, -0.08f}, 2.50f,  34.0f, 12.0f},
-    {"4. Front Face Portrait",    { 0.02f, 0.66f, -0.06f}, 1.38f, -90.0f, 10.0f},
-    {"5. Wide Lunar Vista",       { 0.00f, 0.65f, -0.60f}, 4.85f,  98.0f, 16.0f},
-};
-
-// Scene 1: Cozy Kitchen Presets
-const CameraPreset kKitchenPresets[] = {
-    {"1. Cozy Overview",   { 0.05f, 1.05f, -0.35f}, 6.1f,  39.0f, 23.0f},
-    {"2. Island & Candle", { 0.25f, 0.98f,  0.75f}, 2.4f,  52.0f, 18.0f},
-    {"3. Stove & Steam",   { 0.20f, 1.20f, -2.15f}, 2.5f,  68.0f, 14.0f},
-    {"4. Window & Sink",   {-2.10f, 1.25f,  0.15f}, 3.0f,  15.0f, 16.0f},
-    {"5. Animated Fox",    { 0.00f, 0.35f,  0.60f}, 2.1f,  18.0f, 22.0f},
-};
-
-void applyScenePreset(int activeScene, int idx, const CozyKitchenScene& kitchen) {
-    idx = std::clamp(idx, 0, 4);
-    if (activeScene == 0) {
-        const auto& p = kMoonPresets[idx];
-        gCamera.setPreset(p.target, p.dist, p.yaw, p.pitch);
-    } else {
-        const auto& p = kKitchenPresets[idx];
-        glm::vec3 tgt = (idx == 4) ? (kitchen.foxWorldPos() + glm::vec3(0, 0.28f, 0)) : p.target;
-        gCamera.setPreset(tgt, p.dist, p.yaw, p.pitch);
-    }
+void applyScenePreset(const IScene& scene, int i) {
+    const auto p = scene.cameraPresets().at(i);
+    gCamera.setPreset(p.target, p.dist, p.yaw, p.pitch);
 }
 
 bool saveFramebufferBmp(const std::string& path, int w, int h) {
@@ -135,25 +95,29 @@ bool saveFramebufferBmp(const std::string& path, int w, int h) {
 
 int main(int argc, char** argv) {
     bool smokeTest = false;
-    int activeScene = 0;  // 0 = Moon (David & Lucy), 1 = Cozy Kitchen
-    std::string captureKitchenDir;
-    std::string captureMoonDir;
-
+    int activeScene = 0;
+    bool testSwitch = false;
+    std::filesystem::path absKitchenDir;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--smoke-test") smokeTest = true;
-        if (a == "--scene" && i + 1 < argc) {
+        else if (a == "--test-switch") testSwitch = smokeTest = true;
+        else if (a == "--scene" && i + 1 < argc) {
             std::string sc = argv[++i];
-            activeScene = (sc == "kitchen") ? 1 : 0;
+            if (sc != "kitchen" && sc != "courtyard") {
+                std::cerr << "Unknown scene: " << sc << "\n";
+                return 1;
+            }
+            activeScene = sc == "kitchen" ? 1 : 0;
+        } else if (a == "--capture-gallery" && i + 1 < argc) {
+            absKitchenDir = std::filesystem::absolute(argv[++i]);
+        } else {
+            std::cerr << "Unknown or incomplete argument: " << a << "\n";
+            return 1;
         }
-        if (a == "--capture-gallery" && i + 1 < argc) captureKitchenDir = argv[++i];
-        if (a == "--capture-moon" && i + 1 < argc) captureMoonDir = argv[++i];
     }
-    const bool headless = smokeTest || !captureKitchenDir.empty() || !captureMoonDir.empty();
-
-    std::filesystem::path absKitchenDir, absMoonDir;
-    if (!captureKitchenDir.empty()) absKitchenDir = std::filesystem::absolute(captureKitchenDir);
-    if (!captureMoonDir.empty()) absMoonDir = std::filesystem::absolute(captureMoonDir);
+    if (!absKitchenDir.empty()) activeScene = 1;
+    const bool headless = smokeTest || !absKitchenDir.empty();
     chdirToExecutable();
 
     if (!glfwInit()) { std::cerr << "glfwInit failed\n"; return 1; }
@@ -162,7 +126,7 @@ int main(int argc, char** argv) {
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     if (headless) glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
-    GLFWwindow* window = glfwCreateWindow(1280, 720, "RTX 4060 OpenGL 3.3 Studio - Edgerunners Moon & Cozy Kitchen", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(1280, 720, "Twilight Courtyard | Cozy Kitchen - OpenGL 3.3", nullptr, nullptr);
     if (!window) { std::cerr << "glfwCreateWindow failed\n"; glfwTerminate(); return 1; }
     glfwMakeContextCurrent(window);
     glfwSwapInterval(headless ? 0 : 1);
@@ -201,86 +165,39 @@ int main(int argc, char** argv) {
     std::cout << "[GPU] Active OpenGL Renderer: " << gpuName << "\n";
 
     Renderer renderer;
-    CozyKitchenScene kitchen;
-    MoonScene moon;
-    if (!renderer.init(1280, 720) || !kitchen.init() || !moon.init()) {
-        std::cerr << "Initialization failed!\n";
-        return 2;
-    }
-
+    Skybox sky;
+    if (!renderer.init(1280, 720) || !sky.init("resources/skybox")) return 2;
     RenderSettings cfg;
-    applyScenePreset(activeScene, 0, kitchen);
-
-    auto renderCurrentFrame = [&](int sceneIdx, int fbw, int fbh, float elapsed) {
-        glm::mat4 view = gCamera.view();
-        glm::mat4 proj = gCamera.projection((float)fbw / fbh);
-        glm::vec3 camPos = gCamera.position();
-
-        if (sceneIdx == 0) {
-            auto env = moon.buildEnvironment(cfg.timePreset);
-            auto lights = moon.buildPointLights(cfg.timePreset, elapsed);
-            renderer.render(
-                view, proj, camPos, env, lights, cfg, kitchen.skybox(), /*space skybox*/ 3,
-                [&](const Shader& sh, bool bindMat) { moon.drawOpaque(sh, bindMat); },
-                [&]() { moon.drawForward(view, proj, camPos, cfg.timePreset, cfg.bloomThreshold); });
-        } else {
-            auto env = kitchen.buildEnvironment(cfg.timePreset);
-            auto lights = kitchen.buildPointLights(cfg.timePreset, elapsed);
-            renderer.render(
-                view, proj, camPos, env, lights, cfg, kitchen.skybox(), cfg.timePreset,
-                [&](const Shader& sh, bool bindMat) { kitchen.draw(sh, bindMat); },
-                [&]() {
-                    if (cfg.enableSunbeams)
-                        kitchen.atmosphere().draw(view, proj, camPos, glm::normalize(env.sunDir), env.sunColor, cfg.timePreset);
-                    if (cfg.enableSteam)
-                        kitchen.steam().draw(view, proj, env.steamTint);
-                });
+    std::vector<std::unique_ptr<IScene>> scenes;
+    scenes.push_back(std::make_unique<CourtyardScene>());
+    scenes.push_back(std::make_unique<CozyKitchenScene>());
+    std::vector<bool> initialized(scenes.size(), false);
+    IScene* current = nullptr;
+    auto activate = [&](int idx) {
+        auto& next = *scenes.at(idx);
+        if (!initialized[idx] && !next.init()) {
+            std::cerr << "Could not load " << next.name() << "\n";
+            return false;
         }
+        initialized[idx] = true;
+        current = &next;
+        activeScene = idx;
+        cfg.timePreset = 0;
+        applyScenePreset(next, 0);
+        std::cout << "[Scene] " << next.name() << "\n";
+        return true;
     };
-
-    // Headless Moon gallery capture mode
-    if (!absMoonDir.empty()) {
-        std::filesystem::create_directories(absMoonDir);
-        int fbw = 1280, fbh = 720;
-        glfwGetFramebufferSize(window, &fbw, &fbh);
-        renderer.resize(fbw, fbh);
-
-        // Advance to t=5.4s (when David & Lucy turn softly toward each other!) and t=1.2s (gazing at Earth)
-        struct MoonShot { const char* file; int mood; int cam; bool plaque; bool pbr; int dbg; float simTime; };
-        const MoonShot shots[] = {
-            {"01_moon_iconic_earthrise.bmp", 0, 0, true,  true,  0, 1.0f},
-            {"02_moon_gazing_each_other.bmp",0, 1, true,  true,  0, 5.6f},
-            {"03_moon_bd_memory.bmp",        1, 0, true,  true,  0, 1.0f},
-            {"04_moon_eclipse_lights.bmp",   2, 0, true,  true,  0, 1.0f},
-            {"05_moon_side_silhouette.bmp",  0, 2, true,  true,  0, 5.6f},
-            {"06_moon_pure_lunar_vista.bmp", 0, 4, false, true,  0, 1.0f},
-            {"07_moon_front_earthshine.bmp", 0, 3, true,  true,  0, 1.0f},
-            {"08_moon_debug_ssao.bmp",       0, 0, true,  true,  7, 1.0f},
-        };
-        for (const auto& s : shots) {
-            cfg.timePreset = s.mood;
-            cfg.usePBR = s.pbr;
-            cfg.debugView = s.dbg;
-            moon.showCollectorPlaque = s.plaque;
-            // Reset animation to exact timestamp (handles both built-in and custom HQ skeletons!)
-            moon.davidAnimator().playClip(0, true);
-            moon.lucyAnimator().playClip(0, true);
-            moon.resetCustomAnims();
-            moon.update(s.simTime, s.simTime);
-            applyScenePreset(0, s.cam, kitchen);
-            renderCurrentFrame(0, fbw, fbh, s.simTime);
-            glFinish();
-            std::string outPath = (absMoonDir / s.file).string();
-            saveFramebufferBmp(outPath, fbw, fbh);
-            std::cout << "Captured " << outPath << "\n";
-        }
-        ImGui_ImplOpenGL3_Shutdown();
-        ImGui_ImplGlfw_Shutdown();
-        ImGui::DestroyContext();
-        glfwDestroyWindow(window);
-        glfwTerminate();
-        return 0;
-    }
+    if (!activate(activeScene)) return 2;
+    auto renderCurrentFrame = [&](int fbw, int fbh, float elapsed) {
+        auto view = gCamera.view();
+        auto proj = gCamera.projection(float(fbw) / fbh);
+        auto eye = gCamera.position();
+        auto env = current->environment(cfg.timePreset);
+        auto lights = current->pointLights(cfg.timePreset, elapsed);
+        renderer.render(view, proj, eye, env, lights, cfg, sky, cfg.timePreset,
+            [&](const Shader& sh, bool bind) { current->drawOpaque(sh, bind); },
+            [&]() { current->drawForward(view, proj, eye, env, cfg); });
+    };
 
     // Headless Cozy Kitchen gallery capture mode
     if (!absKitchenDir.empty()) {
@@ -288,7 +205,7 @@ int main(int argc, char** argv) {
         int fbw = 1280, fbh = 720;
         glfwGetFramebufferSize(window, &fbw, &fbh);
         renderer.resize(fbw, fbh);
-        for (int i = 0; i < 60; ++i) kitchen.update(0.05f, i * 0.05f);
+        for (int i = 0; i < 60; ++i) current->update(0.05f, i * 0.05f);
 
         struct Shot { const char* file; int preset; int cam; bool pbr; int dbg; };
         const Shot shots[] = {
@@ -307,11 +224,11 @@ int main(int argc, char** argv) {
             cfg.timePreset = s.preset;
             cfg.usePBR = s.pbr;
             cfg.debugView = s.dbg;
-            applyScenePreset(1, s.cam, kitchen);
-            renderCurrentFrame(1, fbw, fbh, 3.0f);
+            applyScenePreset(*current, s.cam);
+            renderCurrentFrame(fbw, fbh, 3.0f);
             glFinish();
             std::string outPath = (absKitchenDir / s.file).string();
-            saveFramebufferBmp(outPath, fbw, fbh);
+            if (!saveFramebufferBmp(outPath, fbw, fbh)) return 3;
             std::cout << "Captured " << outPath << "\n";
         }
         ImGui_ImplOpenGL3_Shutdown();
@@ -350,18 +267,20 @@ int main(int argc, char** argv) {
             if (fwd != 0 || rgt != 0 || up != 0) gCamera.moveFree(fwd, rgt, up, dt);
 
             for (int k = 0; k < 5; ++k) {
-                if (glfwGetKey(window, GLFW_KEY_1 + k) == GLFW_PRESS) applyScenePreset(activeScene, k, kitchen);
+                if (glfwGetKey(window, GLFW_KEY_1 + k) == GLFW_PRESS) applyScenePreset(*current, k);
             }
         }
 
-        if (activeScene == 0) moon.update(dt, (float)now);
-        else kitchen.update(dt, (float)now);
+        if (testSwitch && (frameCount == 20 || frameCount == 40)) {
+            if (!activate(1 - activeScene)) return 2;
+        }
+        current->update(dt, (float)now);
 
         int fbw = 1280, fbh = 720;
         glfwGetFramebufferSize(window, &fbw, &fbh);
         if (fbw > 0 && fbh > 0) {
             renderer.resize(fbw, fbh);
-            renderCurrentFrame(activeScene, fbw, fbh, (float)now);
+            renderCurrentFrame(fbw, fbh, (float)now);
         }
 
         if (showUi && !smokeTest) {
@@ -375,63 +294,21 @@ int main(int argc, char** argv) {
             ImGui::Text("FPS: %.1f (%.2f ms)", ImGui::GetIO().Framerate, 1000.0f / std::max(ImGui::GetIO().Framerate, 1.0f));
             ImGui::TextWrapped("GPU: %s", gpuName.c_str());
 
-            const char* sceneNames[] = {"Moon: David & Lucy (Edgerunners)", "Cozy Kitchen"};
-            if (ImGui::Combo("Active Scene", &activeScene, sceneNames, 2)) {
-                cfg.timePreset = 0;
-                applyScenePreset(activeScene, 0, kitchen);
+            if (ImGui::BeginCombo("Scene", current->name())) {
+                for (int i = 0; i < int(scenes.size()); ++i) {
+                    if (ImGui::Selectable(scenes[i]->name(), i == activeScene) && i != activeScene)
+                        activate(i);
+                }
+                ImGui::EndCombo();
             }
             ImGui::TextDisabled("TAB: toggle UI | 1-5: views | Drag/Wheel: cam");
-            ImGui::Separator();
-
-            if (activeScene == 0) {
-                if (ImGui::CollapsingHeader("Edgerunners Moon Controls", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    const char* moods[] = {"Stay At Your House (Blue Earthrise)", "Cyberpunk BD Memory", "Lunar Eclipse & City Lights"};
-                    ImGui::Combo("Mood Preset", &cfg.timePreset, moods, 3);
-                    ImGui::Checkbox("Collector Quote Plinth", &moon.showCollectorPlaque);
-                    ImGui::Checkbox("Lunar Stardust & Sparks", &moon.earth().enableStardust);
-                    ImGui::Checkbox("Pause David & Lucy Anim", &moon.animPaused);
-                    ImGui::SliderFloat("Character Anim Speed", &moon.animSpeed, 0.2f, 2.5f);
-                    ImGui::SliderFloat("Earth Spin Speed", &moon.earth().earthSpinSpeed, 0.0f, 0.12f);
-                    ImGui::SliderFloat("Cloud Drift Speed", &moon.earth().cloudDriftSpeed, 0.0f, 0.05f);
-                }
-                if (ImGui::CollapsingHeader("High-Detail Custom Model (Route 1)")) {
-                    ImGui::TextWrapped("%s", moon.customStatus.c_str());
-                    if (ImGui::Button("Reload Custom HQ GLB")) moon.reloadCustomModels();
-                    if (moon.hasCustomCouple || moon.hasCustomSplit) {
-                        ImGui::Checkbox("Use Custom HQ Models", &moon.useCustomModels);
-                        ImGui::SliderFloat("Yaw Rotate (deg)", &moon.customYawDeg, -180.0f, 180.0f);
-                        if (ImGui::Button("0")) moon.customYawDeg = 0.0f;
-                        ImGui::SameLine();
-                        if (ImGui::Button("90")) moon.customYawDeg = 90.0f;
-                        ImGui::SameLine();
-                        if (ImGui::Button("180")) moon.customYawDeg = 180.0f;
-                        ImGui::SameLine();
-                        if (ImGui::Button("-90")) moon.customYawDeg = -90.0f;
-                        ImGui::SliderFloat("HQ Scale", &moon.customScale, 0.5f, 2.0f);
-                        ImGui::SliderFloat("HQ Height Offset", &moon.customYOffset, -0.35f, 0.35f);
-                        if (moon.hasCustomSplit)
-                            ImGui::SliderFloat("David-Lucy Spacing", &moon.customSpacing, 0.45f, 1.25f);
-                    }
-                }
-            } else {
-                if (ImGui::CollapsingHeader("Atmosphere & Time of Day", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    const char* presets[] = {"Golden Sunset", "Sunny Morning", "Cozy Night"};
-                    ImGui::Combo("Time Preset", &cfg.timePreset, presets, 3);
-                    ImGui::SliderFloat("Sun / Moon", &cfg.sunIntensityScale, 0.0f, 2.5f);
-                    ImGui::SliderFloat("Indoor Lights (14)", &cfg.indoorLightScale, 0.0f, 2.5f);
-                    ImGui::Checkbox("Window Sunbeams & Dust", &cfg.enableSunbeams);
-                    ImGui::Checkbox("Simmering Pot Steam", &cfg.enableSteam);
-                }
-                if (ImGui::CollapsingHeader("Skeletal Animation (Fox.glb)")) {
-                    ImGui::Checkbox("Auto Patrol Kitchen", &kitchen.foxAutoPatrol);
-                    ImGui::Checkbox("Pause Animation", &kitchen.foxAnimator().paused);
-                    ImGui::SliderFloat("Anim Speed", &kitchen.foxAnimator().speed, 0.2f, 2.5f);
-                    if (!kitchen.foxAutoPatrol && kitchen.foxAnimator().clipCount() > 0) {
-                        const char* clipLabels[] = {"Survey", "Walk", "Run"};
-                        ImGui::Combo("Clip", &kitchen.foxManualClip, clipLabels, std::min(kitchen.foxAnimator().clipCount(), 3));
-                    }
-                }
+            if (ImGui::CollapsingHeader("Atmosphere", ImGuiTreeNodeFlags_DefaultOpen)) {
+                const char* presets[] = {"Sunset", "Morning", "Night"};
+                ImGui::Combo("Time", &cfg.timePreset, presets, 3);
+                ImGui::SliderFloat("Key light", &cfg.sunIntensityScale, 0.0f, 2.5f);
+                ImGui::SliderFloat("Point lights", &cfg.indoorLightScale, 0.0f, 2.5f);
             }
+            current->onGui(cfg);
 
             if (ImGui::CollapsingHeader("RTX Ultra Rendering Pipeline", ImGuiTreeNodeFlags_DefaultOpen)) {
                 int modelIdx = cfg.usePBR ? 1 : 0;
@@ -460,9 +337,9 @@ int main(int argc, char** argv) {
                 if (ImGui::Button(isFly ? "Mode: Free-Fly (WASD/QE)" : "Mode: Orbit (Drag/Wheel)")) {
                     gCamera.toggleMode();
                 }
-                const CameraPreset* list = (activeScene == 0) ? kMoonPresets : kKitchenPresets;
+                const auto list = current->cameraPresets();
                 for (int i = 0; i < 5; ++i) {
-                    if (ImGui::Button(list[i].name)) applyScenePreset(activeScene, i, kitchen);
+                    if (ImGui::Button(list[i].name)) applyScenePreset(*current, i);
                 }
             }
 
@@ -478,7 +355,7 @@ int main(int argc, char** argv) {
             unsigned char px[4] = {};
             glReadPixels(fbw / 2, fbh / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
             double elapsed = std::max(glfwGetTime() - benchStart, 0.001);
-            std::cout << "RTX Ultra smoke test (scene=" << activeScene << ") OK | 60 frames in "
+            std::cout << "RTX Ultra smoke test (scene=" << current->name() << ") OK | 60 frames in "
                       << (int)(elapsed * 1000.0) << " ms (" << (int)(60.0 / elapsed) << " FPS) | Center RGB="
                       << (int)px[0] << "," << (int)px[1] << "," << (int)px[2] << "\n";
             break;

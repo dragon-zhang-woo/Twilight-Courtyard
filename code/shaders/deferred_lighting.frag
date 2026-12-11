@@ -15,7 +15,7 @@ uniform sampler2D uSsaoMap;
 uniform vec3 uViewPos;
 uniform mat4 uLightSpaceMatrix;
 
-// Directional Sun / Moon light
+// Directional key light light
 uniform vec3 uDirLightDir;      // direction FROM scene TOWARD light
 uniform vec3 uDirLightColor;
 uniform float uDirLightIntensity;
@@ -175,7 +175,7 @@ void main() {
     vec3 V = normalize(uViewPos - worldPos);
     vec3 Lo = vec3(0.0);
 
-    // 1. Directional Sun / Moon light with 4096px Poisson soft shadow
+    // 1. Directional key light light with 4096px Poisson soft shadow
     vec3 dirRad = uDirLightColor * uDirLightIntensity;
     vec3 dirContrib = (uUsePBR == 1)
         ? evalPBR(N, V, Ldir, dirRad, albedo, roughness, metallic)
