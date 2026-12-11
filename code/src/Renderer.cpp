@@ -64,6 +64,7 @@ bool Renderer::init(int width, int height) {
     if (!postShader.load("shaders/fullscreen.vert", "shaders/post_process.frag")) return false;
     if (!fxaaShader.load("shaders/fullscreen.vert", "shaders/fxaa.frag")) return false;
 
+    timing.init();
     glGenVertexArrays(1, &quadVao);
     initSsaoResources();
 
@@ -228,6 +229,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
                       const RenderSettings& cfg, const Skybox& skybox, int skyboxPreset,
                       const std::optional<ShadowFit>& bounds,
                       const DrawSceneFn& drawScene, const DrawForwardFn& drawForward) {
+    timing.begin();
     // -------------------------------------------------------------------------
     // PASS 1: 4096x4096 Directional Shadow Map (static + skinned geometry)
     // -------------------------------------------------------------------------
@@ -271,6 +273,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
 
     glDisable(GL_POLYGON_OFFSET_FILL);
 
+    timing.end(GpuTimer::Shadow);
     // -------------------------------------------------------------------------
     // PASS 2: Deferred G-Buffer Geometry Pass
     // -------------------------------------------------------------------------
@@ -285,6 +288,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     gbufferShader.setFloat("uEmissiveScale", env.emissiveScale * cfg.indoorLightScale);
     drawScene(gbufferShader, true);
 
+    timing.end(GpuTimer::Geometry);
     // -------------------------------------------------------------------------
     // PASS 2.5: Full-Resolution 32-Sample SSAO + Edge-Preserving Bilateral Blur
     // -------------------------------------------------------------------------
@@ -317,6 +321,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
         glBindVertexArray(0);
     }
 
+    timing.end(GpuTimer::Occlusion);
     // -------------------------------------------------------------------------
     // PASS 3: Deferred Lighting Pass (Blinn-Phong / PBR + Shadow + SSAO + N Point Lights)
     // -------------------------------------------------------------------------
@@ -367,6 +372,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
 
+    timing.end(GpuTimer::Lighting);
     // -------------------------------------------------------------------------
     // PASS 4: Copy G-Buffer Depth -> HDR FBO, then Forward Skybox + Steam + Sunbeams
     // -------------------------------------------------------------------------
@@ -381,6 +387,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
         if (drawForward) drawForward();
     }
 
+    timing.end(GpuTimer::Forward);
     // -------------------------------------------------------------------------
     // PASS 5: Ping-Pong Gaussian Blur for Bloom (10 passes on RTX 4060)
     // -------------------------------------------------------------------------
@@ -404,6 +411,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
         glBindVertexArray(0);
     }
 
+    timing.end(GpuTimer::Bloom);
     // -------------------------------------------------------------------------
     // PASS 6A: HDR + Bloom + ACES Tone Mapping + Gamma -> LDR FBO (with Luma in A)
     // -------------------------------------------------------------------------
@@ -421,6 +429,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     glBindVertexArray(quadVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
+    timing.end(GpuTimer::ToneMap);
     // -------------------------------------------------------------------------
     // PASS 6B: NVIDIA FXAA Anti-Aliasing -> Default Framebuffer (Screen)
     // -------------------------------------------------------------------------
@@ -433,4 +442,5 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, ldrColorTex);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
+    timing.end(GpuTimer::FXAA);
 }

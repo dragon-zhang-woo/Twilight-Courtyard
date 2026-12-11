@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 
 #include "Shader.h"
+#include "GpuTimer.h"
 #include <algorithm>
 #include <functional>
 #include <optional>
@@ -77,6 +78,7 @@ class AtmosphereFX;
 
 class Renderer {
 public:
+    GpuTimer timing;
     bool init(int width, int height);
     void resize(int width, int height);
 

@@ -214,6 +214,7 @@ bool saveFramebufferBmp(const std::string& path, int w, int h) {
 
 int main(int argc, char** argv) {
     bool smokeTest = false;
+    bool benchmark = false;
     int activeScene = 0;
     bool testSwitch = false;
     std::filesystem::path probe;
@@ -223,7 +224,8 @@ int main(int argc, char** argv) {
     std::filesystem::path absCourtyardDir;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--smoke-test") smokeTest = true;
+        if (a == "--benchmark") benchmark = smokeTest = true;
+        else if (a == "--smoke-test") smokeTest = true;
         else if (a == "--capture-probe" && i + 1 < argc) probe = std::filesystem::absolute(argv[++i]);
         else if (a == "--view" && i + 1 < argc) viewIndex = std::clamp(std::atoi(argv[++i]), 1, 5) - 1;
         else if (a == "--debug-view" && i + 1 < argc) debugIndex = std::clamp(std::atoi(argv[++i]), 0, 7);
@@ -317,6 +319,7 @@ int main(int argc, char** argv) {
             return false;
         }
         initialized[idx] = true;
+        renderer.timing.reset();
         current = &next;
         activeScene = idx;
         cfg.timePreset = 0;
@@ -407,6 +410,7 @@ int main(int argc, char** argv) {
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
+        renderer.timing.shutdown();
         glfwDestroyWindow(window);
         glfwTerminate();
         return 0;
@@ -447,13 +451,14 @@ int main(int argc, char** argv) {
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
+        renderer.timing.shutdown();
         glfwDestroyWindow(window);
         glfwTerminate();
         return 0;
     }
 
     double prevTime = glfwGetTime();
-    const double benchStart = prevTime;
+    double benchStart = prevTime;
     int frameCount = 0;
     bool showUi = true;
     bool prevTab = false;
@@ -514,6 +519,19 @@ int main(int argc, char** argv) {
             ImGui::Text("FPS: %.1f (%.2f ms)", ImGui::GetIO().Framerate, 1000.0f / std::max(ImGui::GetIO().Framerate, 1.0f));
             ImGui::TextWrapped("GPU: %s", gpuName.c_str());
 
+            if (ImGui::CollapsingHeader("GPU passes (ms)")) {
+                const auto& gpu = renderer.timing;
+                if (!gpu.samples) ImGui::TextDisabled(gpu.supported ? "Collecting..." : "Unavailable");
+                else {
+                    double sum = 0;
+                    for (int i=0; i<GpuTimer::Count; ++i) {
+                        ImGui::Text("%-12s %6.3f", GpuTimer::names[i], gpu.smooth[i]);
+                        sum += gpu.smooth[i];
+                    }
+                    ImGui::Text("GPU total    %6.3f",sum);
+                }
+            }
+
             if (ImGui::BeginCombo("Scene", current->name())) {
                 for (int i = 0; i < int(scenes.size()); ++i) {
                     if (ImGui::Selectable(scenes[i]->name(), i == activeScene) && i != activeScene)
@@ -572,7 +590,25 @@ int main(int argc, char** argv) {
 
         glfwSwapBuffers(window);
 
-        if (smokeTest && ++frameCount >= 60) {
+        if (smokeTest) ++frameCount;
+        if (benchmark && frameCount == 60) {
+            glFinish();
+            renderer.timing.reset();
+            benchStart = glfwGetTime();
+        }
+        if (benchmark && frameCount == 360) {
+            glFinish();
+            const double seconds = glfwGetTime() - benchStart;
+            const auto& gpu = renderer.timing;
+            std::cout << "[Benchmark] " << fbw << "x" << fbh << " 300 frames "
+                      << 300/seconds << " FPS, " << seconds*1000/300 << " ms/frame\n";
+            std::cout << "[Timing] samples=" << gpu.samples;
+            if (gpu.samples) for(int i=0; i<GpuTimer::Count; ++i)
+                std::cout << " " << GpuTimer::names[i] << "=" << gpu.total[i]/gpu.samples;
+            std::cout << "\n";
+            break;
+        }
+        if (smokeTest && !benchmark && frameCount >= 60) {
             glFinish();
             unsigned char px[4] = {};
             glReadPixels(fbw / 2, fbh / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
@@ -587,6 +623,7 @@ int main(int argc, char** argv) {
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
+    renderer.timing.shutdown();
     glfwDestroyWindow(window);
     glfwTerminate();
     return 0;
