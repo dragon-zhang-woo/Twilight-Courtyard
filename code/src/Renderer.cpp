@@ -226,6 +226,7 @@ void Renderer::resize(int width, int height) {
 void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& camPos,
                       const EnvironmentLighting& env, const std::vector<PointLight>& pointLights,
                       const RenderSettings& cfg, const Skybox& skybox, int skyboxPreset,
+                      const std::optional<ShadowFit>& bounds,
                       const DrawSceneFn& drawScene, const DrawForwardFn& drawForward) {
     // -------------------------------------------------------------------------
     // PASS 1: 4096x4096 Directional Shadow Map (static + skinned geometry)
@@ -234,6 +235,27 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     glm::vec3 sceneCenter(0.0f, 1.0f, -0.2f);
     glm::mat4 lightView = glm::lookAt(sceneCenter + sunDirN * 11.0f, sceneCenter, glm::vec3(0, 1, 0));
     glm::mat4 lightProj = glm::ortho(-5.4f, 5.4f, -4.6f, 4.6f, 1.0f, 24.0f);
+    if (bounds) {
+        // Use a world-anchored basis. Translating the camera cannot move the shadow grid.
+        const auto& b = *bounds;
+        const glm::vec3 center = (b.min + b.max) * 0.5f;
+        const glm::vec3 up = std::abs(sunDirN.y) > 0.99f ? glm::vec3(0,0,1) : glm::vec3(0,1,0);
+        const glm::vec3 eye = sunDirN * (glm::dot(center, sunDirN) + glm::length(b.max-b.min) + 3.f);
+        lightView = glm::lookAt(eye, eye - sunDirN, up);
+        glm::vec3 lo(1e9f), hi(-1e9f);
+        for (int i = 0; i < 8; ++i) {
+            glm::vec4 corner(i&1 ? b.max.x : b.min.x, i&2 ? b.max.y : b.min.y,
+                             i&4 ? b.max.z : b.min.z, 1);
+            glm::vec3 p(lightView * corner);
+            lo = glm::min(lo, p);
+            hi = glm::max(hi, p);
+        }
+        const glm::vec2 extent = glm::vec2(hi-lo) + glm::vec2(0.2f);
+        const glm::vec2 texel = extent / float(kShadowRes);
+        const glm::vec2 origin = glm::round((glm::vec2(lo) - 0.1f) / texel) * texel;
+        lightProj = glm::ortho(origin.x, origin.x+extent.x, origin.y, origin.y+extent.y,
+                               -hi.z-2.f, -lo.z+2.f);
+    }
     glm::mat4 lightSpaceMatrix = lightProj * lightView;
 
     glEnable(GL_DEPTH_TEST);

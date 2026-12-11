@@ -4,6 +4,9 @@
 
 #include "Shader.h"
 #include <functional>
+#include <optional>
+
+struct ShadowFit { glm::vec3 min, max; };
 #include <vector>
 
 struct PointLight {
@@ -58,6 +61,7 @@ public:
     void render(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& camPos,
                 const EnvironmentLighting& env, const std::vector<PointLight>& pointLights,
                 const RenderSettings& cfg, const Skybox& skybox, int skyboxPreset,
+                const std::optional<ShadowFit>& bounds,
                 const DrawSceneFn& drawScene, const DrawForwardFn& drawForward);
 
     int width() const { return fbWidth; }

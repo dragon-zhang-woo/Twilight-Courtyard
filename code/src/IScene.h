@@ -1,7 +1,6 @@
 #pragma once
 #include "Renderer.h"
 #include <array>
-#include <optional>
 
 struct CameraPreset {
     const char* name;
@@ -12,7 +11,7 @@ struct CameraPreset {
 };
 
 using Views = std::array<CameraPreset, 5>;
-struct ShadowFit { glm::vec3 min, max; };
+
 
 class IScene {
 public:

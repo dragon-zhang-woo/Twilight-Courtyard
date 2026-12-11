@@ -200,7 +200,7 @@ int main(int argc, char** argv) {
         auto eye = gCamera.position();
         auto env = current->environment(cfg.timePreset);
         auto lights = current->pointLights(cfg.timePreset, elapsed);
-        renderer.render(view, proj, eye, env, lights, cfg, sky, cfg.timePreset,
+        renderer.render(view, proj, eye, env, lights, cfg, sky, cfg.timePreset, current->shadowBounds(),
             [&](const Shader& sh, bool bind) { current->drawOpaque(sh, bind); },
             [&]() { current->drawForward(view, proj, eye, env, cfg); });
     };
