@@ -176,6 +176,25 @@ std::vector<unsigned char> composeQuad2x2(int w, int h,
     return out;
 }
 
+std::vector<unsigned char> composeSplitLR(int w, int h,
+                                          const std::vector<unsigned char>& left,
+                                          const std::vector<unsigned char>& right) {
+    std::vector<unsigned char> out((size_t)w * h * 3, 0);
+    const int mid = w / 2;
+    for (int y = 0; y < h; ++y) {
+        const size_t row = (size_t)y * w * 3;
+        std::memcpy(out.data() + row, left.data() + row, (size_t)mid * 3);
+        std::memcpy(out.data() + row + (size_t)mid * 3, right.data() + row + (size_t)mid * 3, (size_t)(w - mid) * 3);
+        for (int dx = -1; dx <= 1; ++dx) {
+            int cx = std::clamp(mid + dx, 0, w - 1);
+            out[row + (size_t)cx * 3 + 0] = 245;
+            out[row + (size_t)cx * 3 + 1] = 245;
+            out[row + (size_t)cx * 3 + 2] = 245;
+        }
+    }
+    return out;
+}
+
 bool saveFramebufferBmp(const std::string& path, int w, int h) {
     std::vector<unsigned char> rgb = readFramebufferRgb(w, h);
 
@@ -432,6 +451,37 @@ int main(int argc, char** argv) {
         std::string diagPath = (absCourtyardDir / "debug_compare_quad.png").string();
         if (!saveRgbPng(diagPath, fbw, fbh, diagQuad)) return 3;
         std::cout << "Captured " << diagPath << "\n";
+
+        // T19: Same-camera, same-exposure split comparisons (Left = ON, Right = OFF) at View 2 (Fountain Sunset)
+        applyScenePreset(*current, 1);
+        cfg.timePreset = 0;
+        current->setTimePreset(0, true);
+        cfg.debugView = 0;
+        auto captureState = [&](bool pbr, bool ssao, bool shadows, bool shafts, bool water) {
+            cfg.usePBR = pbr;
+            cfg.enableSSAO = ssao;
+            cfg.enableShadows = shadows;
+            cfg.enableShafts = shafts;
+            cfg.enableWater = water;
+            renderCurrentFrame(fbw, fbh, simTime);
+            glFinish();
+            return readFramebufferRgb(fbw, fbh);
+        };
+        const auto fullOn     = captureState(true,  true,  true,  true,  true);
+        const auto blinnOff   = captureState(false, true,  true,  true,  true);
+        const auto ssaoOff    = captureState(true,  false, true,  true,  true);
+        const auto shadowOff  = captureState(true,  true,  false, true,  true);
+        const auto fxOff      = captureState(true,  true,  true,  false, false);
+        auto saveSplit = [&](const char* name, const std::vector<unsigned char>& r) {
+            std::string p = (absCourtyardDir / name).string();
+            if (!saveRgbPng(p, fbw, fbh, composeSplitLR(fbw, fbh, fullOn, r))) return false;
+            std::cout << "Captured " << p << "\n";
+            return true;
+        };
+        if (!saveSplit("compare_pbr_vs_blinn.png", blinnOff)) return 3;
+        if (!saveSplit("compare_ssao_on_off.png", ssaoOff)) return 3;
+        if (!saveSplit("compare_shadow_on_off.png", shadowOff)) return 3;
+        if (!saveSplit("compare_shafts_water_on_off.png", fxOff)) return 3;
 
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
