@@ -88,6 +88,8 @@ bool Renderer::init(int width, int height) {
     createFramebuffers();
 
     // Constant sampler bindings
+    shadowShader.use();
+    shadowShader.setInt("uAlbedoMap", 0);
     gbufferShader.use();
     gbufferShader.setInt("uAlbedoMap", 0);
     gbufferShader.setInt("uNormalMap", 1);

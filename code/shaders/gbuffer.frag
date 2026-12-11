@@ -14,6 +14,10 @@ uniform sampler2D uNormalMap;
 uniform sampler2D uOrmMap;
 uniform sampler2D uEmissiveMap;
 
+uniform int uAlphaMask;
+uniform float uAlphaCutoff;
+uniform float uBaseAlpha;
+uniform int uDoubleSided;
 uniform vec3 uBaseColor;
 uniform vec3 uEmissiveColor;
 uniform float uRoughness;
@@ -24,7 +28,9 @@ uniform int uHasEmissiveMap;
 uniform float uEmissiveScale;
 
 void main() {
-    vec3 albedo = texture(uAlbedoMap, vTexCoord).rgb * uBaseColor;
+    vec4 texel = texture(uAlbedoMap, vTexCoord);
+    if (uAlphaMask != 0 && texel.a * uBaseAlpha < uAlphaCutoff) discard;
+    vec3 albedo = texel.rgb * uBaseColor;
 
     vec3 N = normalize(vNormal);
     if (uHasNormalMap == 1) {
@@ -37,6 +43,7 @@ void main() {
         }
     }
 
+    if (uDoubleSided != 0 && !gl_FrontFacing) N = -N;
     float ao = 1.0;
     float roughness = clamp(uRoughness, 0.05, 1.0);
     float metallic = clamp(uMetallic, 0.0, 1.0);

@@ -28,6 +28,11 @@ struct MaterialPBR {
     GLuint normalMap = 0;
     GLuint ormMap = 0;       // R=AO, G=Roughness, B=Metallic
     GLuint emissiveMap = 0;
+    int alphaMode = 0; // glTF OPAQUE, MASK, BLEND (cutout fallback)
+    float alphaCutoff = 0.5f;
+    float baseAlpha = 1.0f;
+    bool doubleSided = false;
+    bool cullBackFaces = false; // legacy OBJ geometry may be open on one side
     bool hasNormalMap = false;
     bool hasOrmMap = false;
     bool hasEmissiveMap = false;

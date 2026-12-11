@@ -97,10 +97,16 @@ int main(int argc, char** argv) {
     bool smokeTest = false;
     int activeScene = 0;
     bool testSwitch = false;
+    std::filesystem::path probe;
+    int viewIndex = 0, debugIndex = 0, timeIndex = 0;
     std::filesystem::path absKitchenDir;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--smoke-test") smokeTest = true;
+        else if (a == "--capture-probe" && i + 1 < argc) probe = std::filesystem::absolute(argv[++i]);
+        else if (a == "--view" && i + 1 < argc) viewIndex = std::clamp(std::atoi(argv[++i]), 1, 5) - 1;
+        else if (a == "--debug-view" && i + 1 < argc) debugIndex = std::clamp(std::atoi(argv[++i]), 0, 7);
+        else if (a == "--time" && i + 1 < argc) timeIndex = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--test-switch") testSwitch = smokeTest = true;
         else if (a == "--scene" && i + 1 < argc) {
             std::string sc = argv[++i];
@@ -117,7 +123,7 @@ int main(int argc, char** argv) {
         }
     }
     if (!absKitchenDir.empty()) activeScene = 1;
-    const bool headless = smokeTest || !absKitchenDir.empty();
+    const bool headless = !probe.empty() || smokeTest || !absKitchenDir.empty();
     chdirToExecutable();
 
     if (!glfwInit()) { std::cerr << "glfwInit failed\n"; return 1; }
@@ -198,6 +204,17 @@ int main(int argc, char** argv) {
             [&](const Shader& sh, bool bind) { current->drawOpaque(sh, bind); },
             [&]() { current->drawForward(view, proj, eye, env, cfg); });
     };
+
+    applyScenePreset(*current, viewIndex);
+    cfg.debugView = debugIndex;
+    cfg.timePreset = timeIndex;
+    if (!probe.empty()) {
+        int w, h;
+        glfwGetFramebufferSize(window, &w, &h);
+        renderer.resize(w,h);
+        renderCurrentFrame(w,h,0);
+        return saveFramebufferBmp(probe.string(), w,h) ? 0 : 3;
+    }
 
     // Headless Cozy Kitchen gallery capture mode
     if (!absKitchenDir.empty()) {

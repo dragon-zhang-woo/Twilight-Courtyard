@@ -15,5 +15,5 @@ public:
         return ShadowFit{architecture.boundsMin, architecture.boundsMax};
     }
 private:
-    Model architecture;
+    Model architecture, maskTest;
 };

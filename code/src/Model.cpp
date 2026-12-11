@@ -74,7 +74,19 @@ void Mesh::draw(const Shader& shader, const glm::mat4& modelMatrix, bool bindMat
     glm::mat4 world = isSkinned ? modelMatrix : (modelMatrix * nodeTransform);
     shader.setMat4("uModel", world);
 
+    // Keep shadow silhouettes identical even when full PBR bindings are skipped.
+    const bool masked = material.alphaMode != 0;
+    shader.setInt("uAlphaMask", masked);
+    if (masked) {
+        shader.setFloat("uAlphaCutoff", material.alphaCutoff);
+        shader.setFloat("uBaseAlpha", material.baseAlpha);
+    }
+    if (bindMaterials || masked) {
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, material.albedoMap ? material.albedoMap : TextureLoader::defaultWhite());
+    }
     if (bindMaterials) {
+        shader.setInt("uDoubleSided", material.doubleSided);
         shader.setVec3("uBaseColor", material.baseColor);
         shader.setVec3("uEmissiveColor", material.emissive);
         shader.setFloat("uRoughness", material.roughness);
@@ -83,8 +95,6 @@ void Mesh::draw(const Shader& shader, const glm::mat4& modelMatrix, bool bindMat
         shader.setInt("uHasOrmMap", material.hasOrmMap ? 1 : 0);
         shader.setInt("uHasEmissiveMap", material.hasEmissiveMap ? 1 : 0);
 
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, material.albedoMap ? material.albedoMap : TextureLoader::defaultWhite());
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, material.normalMap ? material.normalMap : TextureLoader::defaultNormal());
         glActiveTexture(GL_TEXTURE2);
@@ -93,9 +103,17 @@ void Mesh::draw(const Shader& shader, const glm::mat4& modelMatrix, bool bindMat
         glBindTexture(GL_TEXTURE_2D, material.emissiveMap ? material.emissiveMap : TextureLoader::defaultBlack());
     }
 
+    if (material.cullBackFaces) {
+        glEnable(GL_CULL_FACE);
+        if (glm::determinant(glm::mat3(world)) < 0) glFrontFace(GL_CW);
+    } else glDisable(GL_CULL_FACE);
     glBindVertexArray(vao);
     glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, nullptr);
     glBindVertexArray(0);
+    if (material.cullBackFaces) {
+        glFrontFace(GL_CCW);
+        glDisable(GL_CULL_FACE);
+    }
 }
 
 bool Model::load(const std::string& path) {
@@ -211,6 +229,19 @@ bool Model::load(const std::string& path) {
             } else if (mat->Get(AI_MATKEY_COLOR_DIFFUSE, baseCol) == AI_SUCCESS) {
                 matPbr.baseColor = isGltf ? glm::vec3(baseCol.r, baseCol.g, baseCol.b)
                                           : srgbToLinear({baseCol.r, baseCol.g, baseCol.b});
+            }
+
+            aiString mode;
+            int twoSided = 0;
+            mat->Get(AI_MATKEY_TWOSIDED, twoSided);
+            matPbr.doubleSided = twoSided != 0;
+            matPbr.cullBackFaces = isGltf && !matPbr.doubleSided;
+            if (isGltf) {
+                matPbr.baseAlpha = baseCol.a;
+                mat->Get(AI_MATKEY_GLTF_ALPHAMODE, mode);
+                mat->Get(AI_MATKEY_GLTF_ALPHACUTOFF, matPbr.alphaCutoff);
+                const std::string type(mode.C_Str());
+                matPbr.alphaMode = type == "MASK" ? 1 : type == "BLEND" ? 2 : 0;
             }
 
             // Normal map

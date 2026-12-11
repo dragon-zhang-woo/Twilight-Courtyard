@@ -1,12 +1,14 @@
 #include "CourtyardScene.h"
 
 bool CourtyardScene::init() {
-    return architecture.load("resources/models/courtyard/blockout.obj");
+    return architecture.load("resources/models/courtyard/blockout.obj") &&
+           maskTest.load("resources/models/courtyard/mask.gltf");
 }
 
 void CourtyardScene::drawOpaque(const Shader& shader, bool materials) const {
     shader.setInt("uUseSkinning", 0);
     architecture.draw(shader, glm::mat4(1.0f), materials);
+    maskTest.draw(shader, glm::mat4(1.0f), materials);
 }
 
 Views CourtyardScene::cameraPresets() const {
@@ -15,7 +17,7 @@ Views CourtyardScene::cameraPresets() const {
         {"2. Fountain", {0, 1, 2}, 5, -50, 12},
         {"3. Arcade", {7, 2, 1}, 10, -90, 0},
         {"4. Lamps", {5, 2, 3}, 8, -140, 5},
-        {"5. Path", {0, 1, 2}, 9, 135, 5}
+        {"5. Mask test", {2, 0.55f, -1}, 4, -90, 20}
     }};
 }
 
