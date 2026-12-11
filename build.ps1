@@ -20,6 +20,10 @@ if ($Package) {
     Remove-Item -Recurse -Force $rel -ErrorAction SilentlyContinue
     New-Item -ItemType Directory $rel | Out-Null
     Copy-Item "$out\CGFinalProject.exe", "$out\*.dll" $rel
-    Copy-Item -Recurse "$out\shaders", "$out\resources" $rel
+    # Copy authoritative clean shaders & resources directly from code/ so stale build leftovers never ship.
+    Copy-Item -Recurse (Join-Path $root 'code\shaders') $rel
+    Copy-Item -Recurse (Join-Path $root 'code\resources') $rel
+    Copy-Item (Join-Path $root 'ASSETS.md') $rel
+    Copy-Item (Join-Path $root 'code\external\assimp\LICENSE') (Join-Path $rel 'LICENSE_assimp.txt')
     Write-Host "Packaged into $rel"
 }
