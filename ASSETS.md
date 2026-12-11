@@ -26,7 +26,7 @@
 
 | 资产名称 | 类型 | 来源链接 | 协议 | 用途说明 |
 |---|---|---|---|---|
-| **Fox** (`Fox.glb`) | 骨骼动画模型（24 骨骼 / 3 动画片段） | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox | CC0 / CC-BY 4.0（Tomáš Mariančík / PixelMannen） | 复用为庭院巡游狐狸（P3 接入）与温馨厨房巡逻角色 |
+| **Fox** (`Fox.glb` / `fox_hq.glb`) | 骨骼动画模型（24 骨骼 / 3 动画片段） | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox | CC0 / CC-BY 4.0（Tomáš Mariančík / PixelMannen） | 温馨厨房保留原版 `Fox.glb`；暮光庭院通过 `tools/upgrade_fox.py` 焊接离散顶点、Catmull-Clark 细分至 10,976 面、加入毛皮法线微置换与 1K 毛皮 PBR 贴图（BaseColor/Normal/ARM）升级为 `courtyard/fox_hq.glb` |
 | **Avocado** (`Avocado.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Avocado | CC0 | 温馨厨房中岛台静物道具 |
 | **WaterBottle** (`WaterBottle.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/WaterBottle | CC0 | 温馨厨房金属/粗糙度 PBR 道具 |
 | **BarramundiFish** (`BarramundiFish.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/BarramundiFish | CC0 | 温馨厨房案板静物道具 |

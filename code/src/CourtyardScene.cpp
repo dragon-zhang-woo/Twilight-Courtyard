@@ -102,7 +102,7 @@ bool CourtyardScene::init() {
         p.y = 0.0f;
         foxStopDists.push_back(foxPath.nearestDistance(p));
     }
-    if (foxModel.load("resources/models/khronos/Fox.glb")) {
+    if (foxModel.load(base + "fox_hq.glb") || foxModel.load("resources/models/khronos/Fox.glb")) {
         foxAnimator.bind(&foxModel);
         if (foxAnimator.clipCount() > 1) foxAnimator.playClip(1, true);
         foxBaseNorm = foxModel.normalizedGroundMatrix(0.55f);
