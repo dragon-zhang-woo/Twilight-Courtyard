@@ -22,7 +22,7 @@ public:
     void update(float dt, float elapsedTime) override;
     void drawOpaque(const Shader&, bool) const override;
     void drawForward(const glm::mat4&, const glm::mat4&, const glm::vec3&,
-                     const EnvironmentLighting&, const RenderSettings&) const override;
+                     const EnvironmentLighting&, const RenderSettings&, const ForwardLight&) const override;
     EnvironmentLighting environment(int timePreset) const override;
     std::vector<PointLight> pointLights(int timePreset, float elapsedTime) const override;
     Views cameraPresets() const override;

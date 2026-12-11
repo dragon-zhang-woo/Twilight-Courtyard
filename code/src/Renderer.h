@@ -18,7 +18,14 @@ struct PointLight {
     float radius = 4.0f;
 };
 
+struct ForwardLight {
+    glm::mat4 lightVP;
+    GLuint skyA, skyB, shadow;
+};
+
 struct RenderSettings {
+    bool enableWater = true;
+    float rippleStrength = .12f;
     int timePreset = 0;         // 0 = Golden Sunset, 1 = Morning, 2 = Cozy Night
     bool usePBR = true;
     bool enableShadows = true;
@@ -87,7 +94,7 @@ public:
     void resize(int width, int height);
 
     using DrawSceneFn = std::function<void(const Shader& shader, bool bindMaterials)>;
-    using DrawForwardFn = std::function<void()>;
+    using DrawForwardFn = std::function<void(const ForwardLight&)>;
 
     void render(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& camPos,
                 const EnvironmentLighting& env, const std::vector<PointLight>& pointLights,

@@ -224,7 +224,7 @@ Views CozyKitchenScene::cameraPresets() const {
 }
 
 void CozyKitchenScene::drawForward(const glm::mat4& view, const glm::mat4& proj,
-        const glm::vec3& eye, const EnvironmentLighting& env, const RenderSettings& cfg) const {
+        const glm::vec3& eye, const EnvironmentLighting& env, const RenderSettings& cfg, const ForwardLight&) const {
     if (cfg.enableSunbeams)
         atmoFx.draw(view, proj, eye, glm::normalize(env.sunDir), env.sunColor, cfg.timePreset);
     if (cfg.enableSteam) steamSys.draw(view, proj, env.steamTint);

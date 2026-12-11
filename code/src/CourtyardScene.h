@@ -1,5 +1,6 @@
 #pragma once
 #include "EmberSystem.h"
+#include "FountainWater.h"
 #include "IScene.h"
 #include "Model.h"
 
@@ -13,7 +14,7 @@ public:
     void update(float dt, float elapsedTime) override;
     void drawOpaque(const Shader& shader, bool bindMaterials) const override;
     void drawForward(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& camPos,
-                     const EnvironmentLighting& env, const RenderSettings& cfg) const override;
+                     const EnvironmentLighting& env, const RenderSettings& cfg, const ForwardLight&) const override;
     EnvironmentLighting environment(int preset) const override;
     std::vector<PointLight> pointLights(int preset, float elapsedTime) const override;
     void setTimePreset(int preset, bool instant = false) override;
@@ -46,6 +47,7 @@ private:
     Model foxModel;
     Animator foxAnimator;
     EmberSystem emberSys;
+    FountainWater water;
 
     Views views{};
     std::vector<LampRig> lamps;

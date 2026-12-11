@@ -21,7 +21,7 @@ public:
     virtual void update(float dt, float t) = 0;
     virtual void drawOpaque(const Shader&, bool bindMaterials) const = 0;
     virtual void drawForward(const glm::mat4&, const glm::mat4&, const glm::vec3&,
-                             const EnvironmentLighting&, const RenderSettings&) const {}
+                             const EnvironmentLighting&, const RenderSettings&, const ForwardLight&) const {}
     virtual EnvironmentLighting environment(int preset) const = 0;
     virtual std::vector<PointLight> pointLights(int preset, float t) const = 0;
     virtual void setTimePreset(int /*preset*/, bool /*instant*/ = false) {}

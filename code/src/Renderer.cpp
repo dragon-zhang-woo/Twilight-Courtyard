@@ -412,7 +412,8 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
 
     if (cfg.debugView == 0) {
         skybox.draw(view, proj, skyA, cfg.bloomThreshold, skyB, env.skyboxBlend);
-        if (drawForward) drawForward();
+        if (drawForward) drawForward({lightSpaceMatrix, skybox.cubemapId(skyA),
+                                      skybox.cubemapId(skyB), shadowDepthTex});
     }
 
     timing.end(GpuTimer::Forward);

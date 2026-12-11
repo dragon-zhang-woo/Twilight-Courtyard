@@ -114,7 +114,7 @@ bool CourtyardScene::init() {
     for (const auto& m : layout.markersWithPrefix("EMBER_")) {
         emberOrigins.push_back(glm::vec3(m.second[3]));
     }
-    if (!emberSys.init(emberOrigins, 18)) return false;
+    if (!emberSys.init(emberOrigins, 18) || !water.init()) return false;
 
     setTimePreset(0, true);
 
@@ -130,12 +130,12 @@ bool CourtyardScene::init() {
         + planterTransforms.size() * planterModel.meshes.size()
         + fernTransforms.size() * fernModel.meshes.size()
         + (foxModel.hasSkeleton ? foxModel.meshes.size() : 0)
-        + 1;  // instanced EmberSystem
+        + 2;  // instanced EmberSystem and water
     const size_t totalTris = countTris(architecture)
         + lanternCount * countTris(lanternModel)
         + planterTransforms.size() * countTris(planterModel)
         + fernTransforms.size() * countTris(fernModel)
-        + (foxModel.hasSkeleton ? countTris(foxModel) : 0);
+        + (foxModel.hasSkeleton ? countTris(foxModel) : 0) + 2;
 
     std::cout << "[Markers] " << cameras.size() << " views, " << lamps.size() << " lights ("
               << lanternCount << " lanterns), " << planterTransforms.size() << " planters, "
@@ -293,8 +293,9 @@ void CourtyardScene::drawOpaque(const Shader& shader, bool materials) const {
     }
 }
 
-void CourtyardScene::drawForward(const glm::mat4& view, const glm::mat4& proj, const glm::vec3&,
-                                 const EnvironmentLighting&, const RenderSettings& cfg) const {
+void CourtyardScene::drawForward(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& eye,
+                                 const EnvironmentLighting& env, const RenderSettings& cfg, const ForwardLight& light) const {
+    water.draw(proj*view, eye, env, cfg, light, simElapsed, currentLightScale());
     // Embers glow softly at sunset and vividly at night; automatically off in morning
     emberSys.draw(view, proj, currentLightScale(), cfg.bloomThreshold);
 }
@@ -336,6 +337,8 @@ std::vector<PointLight> CourtyardScene::pointLights(int preset, float elapsedTim
 }
 
 void CourtyardScene::onGui(RenderSettings& cfg) {
+    ImGui::Checkbox("Fountain water", &cfg.enableWater);
+    if (cfg.enableWater) ImGui::SliderFloat("Ripple strength", &cfg.rippleStrength, 0.f, .30f);
     ImGui::Checkbox("Sun shafts", &cfg.enableShafts);
     if (cfg.enableShafts) ImGui::SliderFloat("Shaft strength", &cfg.shaftStrength, 0.f, 2.f);
     if (ImGui::CollapsingHeader("Courtyard Atmosphere & Fox", ImGuiTreeNodeFlags_DefaultOpen)) {

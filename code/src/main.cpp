@@ -221,7 +221,9 @@ int main(int argc, char** argv) {
     bool testSwitch = false;
     CourtyardTour tour;
     float tourAt = -1;
-    bool startTour = false, noShafts = false;
+    bool startTour = false, noShafts = false, noWater = false;
+    float sampleTime = 0.f;
+    int soakSeconds = 0;
     std::filesystem::path probe;
     int viewIndex = 0, debugIndex = 0, timeIndex = 0;
     int winW = 1280, winH = 720;
@@ -238,6 +240,9 @@ int main(int argc, char** argv) {
         else if (a == "--width" && i + 1 < argc) winW = std::clamp(std::atoi(argv[++i]), 320, 3840);
         else if (a == "--height" && i + 1 < argc) winH = std::clamp(std::atoi(argv[++i]), 240, 2160);
         else if (a == "--1080p") { winW = 1920; winH = 1080; }
+        else if (a == "--no-water") noWater = true;
+        else if (a == "--sample-time" && i+1 < argc) sampleTime = std::max(0.f,float(std::atof(argv[++i])));
+        else if (a == "--soak" && i+1 < argc) soakSeconds = std::clamp(std::atoi(argv[++i]),1,3600);
         else if (a == "--no-shafts") noShafts = true;
         else if (a == "--tour") startTour = true;
         else if (a == "--tour-at" && i+1 < argc) tourAt = std::clamp(float(std::atof(argv[++i])),0.f,60.f);
@@ -260,7 +265,11 @@ int main(int argc, char** argv) {
     }
     if (!absKitchenDir.empty()) activeScene = 1;
     if (!absCourtyardDir.empty()) activeScene = 0;
-    const bool headless = !probe.empty() || smokeTest || !absKitchenDir.empty() || !absCourtyardDir.empty();
+    if (soakSeconds && (activeScene || smokeTest || !probe.empty() || !absKitchenDir.empty() || !absCourtyardDir.empty())) {
+        std::cerr << "--soak requires a standalone courtyard run.\n";
+        return 1;
+    }
+    const bool headless = soakSeconds || !probe.empty() || smokeTest || !absKitchenDir.empty() || !absCourtyardDir.empty();
     chdirToExecutable();
 
     if (!glfwInit()) { std::cerr << "glfwInit failed\n"; return 1; }
@@ -316,6 +325,7 @@ int main(int argc, char** argv) {
     if (!renderer.init(winW, winH) || !sky.init("resources/skybox")) return 2;
     RenderSettings cfg;
     cfg.enableShafts = !noShafts;
+    cfg.enableWater = !noWater;
     std::vector<std::unique_ptr<IScene>> scenes;
     scenes.push_back(std::make_unique<CourtyardScene>());
     scenes.push_back(std::make_unique<CozyKitchenScene>());
@@ -347,7 +357,7 @@ int main(int argc, char** argv) {
         auto lights = current->pointLights(cfg.timePreset, elapsed);
         renderer.render(view, proj, eye, env, lights, cfg, sky, cfg.timePreset, current->shadowBounds(),
             [&](const Shader& sh, bool bind) { current->drawOpaque(sh, bind); },
-            [&]() { current->drawForward(view, proj, eye, env, cfg); });
+            [&](const ForwardLight& light) { current->drawForward(view, proj, eye, env, cfg, light); });
     };
 
     applyScenePreset(*current, viewIndex);
@@ -363,7 +373,8 @@ int main(int argc, char** argv) {
         int w, h;
         glfwGetFramebufferSize(window, &w, &h);
         renderer.resize(w,h);
-        renderCurrentFrame(w,h,0);
+        current->update(0.f,sampleTime);
+        renderCurrentFrame(w,h,sampleTime);
         return saveFramebufferBmp(probe.string(), w,h) ? 0 : 3;
     }
 
@@ -475,7 +486,9 @@ int main(int argc, char** argv) {
     double prevTime = glfwGetTime();
     double benchStart = prevTime;
     int frameCount = 0;
-    bool showUi = true;
+    bool showUi = !soakSeconds;
+    int lap = -1;
+    bool completed = false;
     bool prevTab = false;
     bool prevTKey = false, prevCKey = false;
 
@@ -483,6 +496,19 @@ int main(int argc, char** argv) {
         double now = glfwGetTime();
         float dt = std::min((float)(now - prevTime), 0.05f);
         prevTime = now;
+        if (soakSeconds) {
+            const double elapsed = now - benchStart;
+            const int minute = int(elapsed / CourtyardTour::duration);
+            if (minute != lap) {
+                lap = minute;
+                tour.start(current->cameraPresets(), benchStart + lap*CourtyardTour::duration);
+            }
+            const int preset = int(elapsed/20) % 3;
+            if (cfg.timePreset != preset) {
+                cfg.timePreset = preset;
+                current->setTimePreset(preset, false);
+            }
+        }
 
         glfwPollEvents();
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) glfwSetWindowShouldClose(window, GLFW_TRUE);
@@ -635,6 +661,23 @@ int main(int argc, char** argv) {
 
         glfwSwapBuffers(window);
 
+        if (soakSeconds) {
+            ++frameCount;
+            const GLenum err = glGetError();
+            if (err != GL_NO_ERROR) {
+                std::cerr << "[Soak] GL error " << err << " at frame " << frameCount << std::endl;
+                break;
+            }
+            const double elapsed = glfwGetTime() - benchStart;
+            completed = elapsed >= soakSeconds;
+            if (completed || frameCount == 1 || int(elapsed/60) > lap)
+                std::cout << "[Soak] " << fbw << "x" << fbh << " elapsed=" << elapsed
+                          << " frames=" << frameCount << " GL errors=0"
+                          << (completed ? " OK" : "") << std::endl;
+            if (completed) break;
+            const double delay = now + 1./60. - glfwGetTime();
+            if (delay > 0) glfwWaitEventsTimeout(delay);
+        }
         if (smokeTest) ++frameCount;
         if (benchmark && frameCount == 60) {
             glFinish();
@@ -671,5 +714,5 @@ int main(int argc, char** argv) {
     renderer.timing.shutdown();
     glfwDestroyWindow(window);
     glfwTerminate();
-    return 0;
+    return soakSeconds && !completed ? 4 : 0;
 }
