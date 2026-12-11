@@ -68,12 +68,19 @@ struct KeyQuat {
     float time = 0.0f;
 };
 
+struct BoneTRS {
+    glm::vec3 pos{0.0f};
+    glm::quat rot{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 scale{1.0f};
+};
+
 struct BoneChannel {
     std::string name;
     std::vector<KeyVec3> positions;
     std::vector<KeyQuat> rotations;
     std::vector<KeyVec3> scales;
 
+    BoneTRS evaluateTRS(float animTime) const;
     glm::mat4 evaluate(float animTime) const;
 };
 
@@ -118,6 +125,7 @@ public:
 
     void bind(const Model* m);
     void playClip(int clipIndex, bool resetTime = false);
+    void crossfadeTo(int clipIndex, float duration = 0.30f);
     void update(float dt);
 
     const std::array<glm::mat4, MAX_BONES>& boneMatrices() const { return finalBoneMatrices; }
@@ -132,6 +140,10 @@ private:
     const Model* model = nullptr;
     int activeClip = 0;
     float currentTime = 0.0f;
+    int prevClip = -1;
+    float prevTime = 0.0f;
+    float blendElapsed = 0.0f;
+    float blendDuration = 0.0f;
     std::array<glm::mat4, MAX_BONES> finalBoneMatrices;
 
     void calculateBoneTransform(const AnimNode& node, const glm::mat4& parentTransform);

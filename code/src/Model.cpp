@@ -423,41 +423,47 @@ float interpFactor(float t0, float t1, float t) {
 }
 }  // namespace
 
-glm::mat4 BoneChannel::evaluate(float t) const {
-    glm::vec3 pos(0.0f);
+BoneTRS BoneChannel::evaluateTRS(float t) const {
+    BoneTRS out;
     if (positions.size() == 1) {
-        pos = positions[0].value;
+        out.pos = positions[0].value;
     } else if (positions.size() > 1) {
         int i = findKeyIndex(positions, t);
         float f = interpFactor(positions[i].time, positions[i + 1].time, t);
-        pos = glm::mix(positions[i].value, positions[i + 1].value, f);
+        out.pos = glm::mix(positions[i].value, positions[i + 1].value, f);
     }
 
-    glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
     if (rotations.size() == 1) {
-        rot = rotations[0].value;
+        out.rot = rotations[0].value;
     } else if (rotations.size() > 1) {
         int i = findKeyIndex(rotations, t);
         float f = interpFactor(rotations[i].time, rotations[i + 1].time, t);
-        rot = glm::normalize(glm::slerp(rotations[i].value, rotations[i + 1].value, f));
+        out.rot = glm::normalize(glm::slerp(rotations[i].value, rotations[i + 1].value, f));
     }
 
-    glm::vec3 scl(1.0f);
     if (scales.size() == 1) {
-        scl = scales[0].value;
+        out.scale = scales[0].value;
     } else if (scales.size() > 1) {
         int i = findKeyIndex(scales, t);
         float f = interpFactor(scales[i].time, scales[i + 1].time, t);
-        scl = glm::mix(scales[i].value, scales[i + 1].value, f);
+        out.scale = glm::mix(scales[i].value, scales[i + 1].value, f);
     }
+    return out;
+}
 
-    return glm::translate(glm::mat4(1.0f), pos) * glm::toMat4(rot) * glm::scale(glm::mat4(1.0f), scl);
+glm::mat4 BoneChannel::evaluate(float t) const {
+    BoneTRS trs = evaluateTRS(t);
+    return glm::translate(glm::mat4(1.0f), trs.pos) * glm::toMat4(trs.rot) * glm::scale(glm::mat4(1.0f), trs.scale);
 }
 
 void Animator::bind(const Model* m) {
     model = m;
     activeClip = 0;
     currentTime = 0.0f;
+    prevClip = -1;
+    prevTime = 0.0f;
+    blendElapsed = 0.0f;
+    blendDuration = 0.0f;
     finalBoneMatrices.fill(glm::mat4(1.0f));
     if (model && !model->clips.empty()) {
         calculateBoneTransform(model->rootNode, glm::mat4(1.0f));
@@ -470,7 +476,25 @@ void Animator::playClip(int clipIndex, bool resetTime) {
     if (clamped != activeClip || resetTime) {
         activeClip = clamped;
         currentTime = 0.0f;
+        prevClip = -1;
+        blendDuration = 0.0f;
     }
+}
+
+void Animator::crossfadeTo(int clipIndex, float duration) {
+    if (!model || model->clips.empty()) return;
+    int clamped = std::clamp(clipIndex, 0, (int)model->clips.size() - 1);
+    if (clamped == activeClip) return;
+    if (duration <= 1e-3f) {
+        playClip(clamped, true);
+        return;
+    }
+    prevClip = activeClip;
+    prevTime = currentTime;
+    activeClip = clamped;
+    currentTime = 0.0f;
+    blendElapsed = 0.0f;
+    blendDuration = duration;
 }
 
 std::string Animator::clipName(int i) const {
@@ -485,13 +509,44 @@ void Animator::update(float dt) {
         currentTime = std::fmod(currentTime + dt * clip.ticksPerSecond * speed, clip.duration);
         if (currentTime < 0.0f) currentTime += clip.duration;
     }
+    if (prevClip >= 0 && blendDuration > 1e-4f) {
+        const AnimationClip& oldClip = model->clips[prevClip];
+        if (!paused && oldClip.duration > 1e-4f) {
+            prevTime = std::fmod(prevTime + dt * oldClip.ticksPerSecond * speed, oldClip.duration);
+            if (prevTime < 0.0f) prevTime += oldClip.duration;
+        }
+        blendElapsed += dt;
+        if (blendElapsed >= blendDuration) {
+            prevClip = -1;
+            blendDuration = 0.0f;
+        }
+    }
     calculateBoneTransform(model->rootNode, glm::mat4(1.0f));
 }
 
 void Animator::calculateBoneTransform(const AnimNode& node, const glm::mat4& parentTransform) {
     const AnimationClip& clip = model->clips[activeClip];
     glm::mat4 localTransform = node.transform;
-    if (auto it = clip.channels.find(node.name); it != clip.channels.end()) {
+    const bool blending = (prevClip >= 0 && blendDuration > 1e-4f);
+    if (blending) {
+        const AnimationClip& oldClip = model->clips[prevClip];
+        auto itA = oldClip.channels.find(node.name);
+        auto itB = clip.channels.find(node.name);
+        if (itA != oldClip.channels.end() && itB != clip.channels.end()) {
+            float w = std::clamp(blendElapsed / blendDuration, 0.0f, 1.0f);
+            w = w * w * (3.0f - 2.0f * w);
+            BoneTRS a = itA->second.evaluateTRS(prevTime);
+            BoneTRS b = itB->second.evaluateTRS(currentTime);
+            glm::vec3 pos = glm::mix(a.pos, b.pos, w);
+            glm::quat rot = glm::normalize(glm::slerp(a.rot, b.rot, w));
+            glm::vec3 scl = glm::mix(a.scale, b.scale, w);
+            localTransform = glm::translate(glm::mat4(1.0f), pos) * glm::toMat4(rot) * glm::scale(glm::mat4(1.0f), scl);
+        } else if (itB != clip.channels.end()) {
+            localTransform = itB->second.evaluate(currentTime);
+        } else if (itA != oldClip.channels.end()) {
+            localTransform = itA->second.evaluate(prevTime);
+        }
+    } else if (auto it = clip.channels.find(node.name); it != clip.channels.end()) {
         localTransform = it->second.evaluate(currentTime);
     }
     glm::mat4 globalTransform = parentTransform * localTransform;
