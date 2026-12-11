@@ -6,6 +6,7 @@
 #include <imgui_impl_opengl3.h>
 
 #include "Camera.h"
+#include "CourtyardTour.h"
 #include "CourtyardScene.h"
 #include "Skybox.h"
 #include <memory>
@@ -37,6 +38,7 @@ namespace {
 
 Camera gCamera;
 bool gLeftDrag = false;
+bool gScrolled = false;
 bool gRightDrag = false;
 double gLastX = 0.0, gLastY = 0.0;
 
@@ -217,6 +219,9 @@ int main(int argc, char** argv) {
     bool benchmark = false;
     int activeScene = 0;
     bool testSwitch = false;
+    CourtyardTour tour;
+    float tourAt = -1;
+    bool startTour = false;
     std::filesystem::path probe;
     int viewIndex = 0, debugIndex = 0, timeIndex = 0;
     int winW = 1280, winH = 720;
@@ -233,6 +238,8 @@ int main(int argc, char** argv) {
         else if (a == "--width" && i + 1 < argc) winW = std::clamp(std::atoi(argv[++i]), 320, 3840);
         else if (a == "--height" && i + 1 < argc) winH = std::clamp(std::atoi(argv[++i]), 240, 2160);
         else if (a == "--1080p") { winW = 1920; winH = 1080; }
+        else if (a == "--tour") startTour = true;
+        else if (a == "--tour-at" && i+1 < argc) tourAt = std::clamp(float(std::atof(argv[++i])),0.f,60.f);
         else if (a == "--test-switch") testSwitch = smokeTest = true;
         else if (a == "--scene" && i + 1 < argc) {
             std::string sc = argv[++i];
@@ -272,7 +279,7 @@ int main(int argc, char** argv) {
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) { std::cerr << "GLAD init failed\n"; return 1; }
 
     glfwSetScrollCallback(window, [](GLFWwindow*, double, double y) {
-        if (!ImGui::GetIO().WantCaptureMouse) gCamera.zoom((float)y);
+        if (!ImGui::GetIO().WantCaptureMouse) { gScrolled = true; gCamera.zoom((float)y); }
     });
     glfwSetMouseButtonCallback(window, [](GLFWwindow* w, int button, int action, int) {
         if (ImGui::GetIO().WantCaptureMouse) {
@@ -319,6 +326,7 @@ int main(int argc, char** argv) {
             return false;
         }
         initialized[idx] = true;
+        tour.playing = false;
         renderer.timing.reset();
         current = &next;
         activeScene = idx;
@@ -344,6 +352,11 @@ int main(int argc, char** argv) {
     cfg.debugView = debugIndex;
     cfg.timePreset = timeIndex;
     current->setTimePreset(timeIndex, true);
+    if ((startTour || tourAt >= 0) && activeScene == 0) {
+        tour.start(current->cameraPresets(),glfwGetTime());
+        tour.sample(gCamera,std::max(tourAt,0.f));
+        tour.playing = startTour;
+    }
     if (!probe.empty()) {
         int w, h;
         glfwGetFramebufferSize(window, &w, &h);
@@ -462,7 +475,7 @@ int main(int argc, char** argv) {
     int frameCount = 0;
     bool showUi = true;
     bool prevTab = false;
-    bool prevTKey = false;
+    bool prevTKey = false, prevCKey = false;
 
     while (!glfwWindowShouldClose(window)) {
         double now = glfwGetTime();
@@ -483,10 +496,22 @@ int main(int argc, char** argv) {
                         (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS ? 1.0f : 0.0f);
             float up  = (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS ? 1.0f : 0.0f) -
                         (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS ? 1.0f : 0.0f);
-            if (fwd != 0 || rgt != 0 || up != 0) gCamera.moveFree(fwd, rgt, up, dt);
+            bool cDown = glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS;
+            if (activeScene == 0 && cDown && !prevCKey) {
+                if (tour.playing) tour.playing = false;
+                else tour.start(current->cameraPresets(), now);
+            }
+            prevCKey = cDown;
+            if (fwd != 0 || rgt != 0 || up != 0) {
+                tour.playing = false;
+                gCamera.moveFree(fwd, rgt, up, dt);
+            }
 
             for (int k = 0; k < 5; ++k) {
-                if (glfwGetKey(window, GLFW_KEY_1 + k) == GLFW_PRESS) applyScenePreset(*current, k);
+                if (glfwGetKey(window, GLFW_KEY_1 + k) == GLFW_PRESS) {
+                    tour.playing = false;
+                    applyScenePreset(*current, k);
+                }
             }
             bool tDown = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
             if (tDown && !prevTKey) {
@@ -496,6 +521,13 @@ int main(int argc, char** argv) {
             prevTKey = tDown;
         }
 
+        if (gLeftDrag || gRightDrag || gScrolled) tour.playing = false;
+        gScrolled = false;
+        if (tour.playing) {
+            const float t = float(now - tour.started);
+            tour.sample(gCamera,t);
+            if (t >= CourtyardTour::duration) tour.playing = false;
+        }
         if (testSwitch && (frameCount == 20 || frameCount == 40)) {
             if (!activate(1 - activeScene)) return 2;
         }
@@ -540,6 +572,13 @@ int main(int argc, char** argv) {
                 ImGui::EndCombo();
             }
             ImGui::TextDisabled("TAB: UI | 1-5: views | T: time | Drag/Wheel");
+            if (activeScene == 0) {
+                if (ImGui::Button(tour.playing ? "Stop tour [C]" : "Play 60s tour [C]")) {
+                    if (tour.playing) tour.playing = false;
+                    else tour.start(current->cameraPresets(), now);
+                }
+                if (tour.playing) ImGui::ProgressBar(float(now-tour.started)/CourtyardTour::duration);
+            }
             if (ImGui::CollapsingHeader("Atmosphere", ImGuiTreeNodeFlags_DefaultOpen)) {
                 const char* presets[] = {"Sunset", "Morning", "Night"};
                 if (ImGui::Combo("Time", &cfg.timePreset, presets, 3)) {
@@ -575,11 +614,15 @@ int main(int argc, char** argv) {
             if (ImGui::CollapsingHeader("Camera & Presets", ImGuiTreeNodeFlags_DefaultOpen)) {
                 bool isFly = (gCamera.mode == Camera::Mode::FreeFly);
                 if (ImGui::Button(isFly ? "Mode: Free-Fly (WASD/QE)" : "Mode: Orbit (Drag/Wheel)")) {
+                    tour.playing = false;
                     gCamera.toggleMode();
                 }
                 const auto list = current->cameraPresets();
                 for (int i = 0; i < 5; ++i) {
-                    if (ImGui::Button(list[i].name)) applyScenePreset(*current, i);
+                    if (ImGui::Button(list[i].name)) {
+                        tour.playing = false;
+                        applyScenePreset(*current, i);
+                    }
                 }
             }
 
