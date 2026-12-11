@@ -153,7 +153,8 @@ void Renderer::createFramebuffers() {
     // 1. G-Buffer FBO
     glGenFramebuffers(1, &gFbo);
     glBindFramebuffer(GL_FRAMEBUFFER, gFbo);
-    gPosTex           = makeColorTex(fbWidth, fbHeight, GL_RGBA16F, GL_RGBA, GL_FLOAT);
+    // World position must retain sub-centimetre precision across the courtyard.
+    gPosTex           = makeColorTex(fbWidth, fbHeight, GL_RGBA32F, GL_RGBA, GL_FLOAT);
     gNormTex          = makeColorTex(fbWidth, fbHeight, GL_RGBA16F, GL_RGBA, GL_FLOAT);
     gAlbedoRoughTex   = makeColorTex(fbWidth, fbHeight, GL_RGBA16F, GL_RGBA, GL_FLOAT);
     gEmissiveMetalTex = makeColorTex(fbWidth, fbHeight, GL_RGBA16F, GL_RGBA, GL_FLOAT);

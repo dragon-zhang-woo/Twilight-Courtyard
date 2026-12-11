@@ -22,7 +22,8 @@ void main() {
     }
 
     vec3 fragPos = (uView * vec4(posW.rgb, 1.0)).xyz;
-    vec3 normal  = normalize(mat3(uView) * texture(gNormal, vUV).rgb);
+    vec3 worldNormal = normalize(texture(gNormal, vUV).rgb);
+    vec3 normal = mat3(uView) * worldNormal;
     vec3 randVec = normalize(vec3(texture(uNoiseTex, vUV * uNoiseScale).xy * 2.0 - 1.0, 0.0));
 
     vec3 tangent   = normalize(randVec - normal * dot(randVec, normal));
@@ -38,7 +39,8 @@ void main() {
         if (sampleUV.x < 0.0 || sampleUV.x > 1.0 || sampleUV.y < 0.0 || sampleUV.y > 1.0) continue;
 
         vec4 sPosW = texture(gPosition, sampleUV);
-        if (sPosW.a < 0.5) continue;
+        // A rounded UV on a grazing floor can pass the depth test against its own plane.
+        if (sPosW.a < 0.5 || dot(worldNormal, sPosW.xyz - posW.xyz) <= 0.001) continue;
         float sampleDepth = (uView * vec4(sPosW.rgb, 1.0)).z;
 
         float rangeCheck = smoothstep(0.0, 1.0, uRadius / max(abs(fragPos.z - sampleDepth), 1e-4));
