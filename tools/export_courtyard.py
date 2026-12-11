@@ -323,6 +323,213 @@ for tag, (lx, ly, lz), yaw in sconce_coords:
 
 
 # ---------------------------------------------------------------------------
+# 2b. Exquisite Open-Ribbed Stone & Bronze Courtyard Dome (Centered over Fountain Bay)
+# ---------------------------------------------------------------------------
+def beam_3d(p0, p1, width, height, mat='trim', up_hint=(0.0, 1.0, 0.0)):
+    """Add an oriented rectangular structural prism from p0 to p1 in engine Y-up metres."""
+    a = Vector(p0)
+    b = Vector(p1)
+    d = b - a
+    if d.length < 1e-5:
+        return
+    fwd = d.normalized()
+    up = Vector(up_hint)
+    if abs(fwd.dot(up)) > 0.95:
+        up = Vector((1.0, 0.0, 0.0))
+    right = fwd.cross(up).normalized()
+    real_up = right.cross(fwd).normalized()
+    hw, hh = width * 0.5, height * 0.5
+    c0 = [
+        a - right * hw - real_up * hh,
+        a + right * hw - real_up * hh,
+        a + right * hw + real_up * hh,
+        a - right * hw + real_up * hh,
+    ]
+    c1 = [p + d for p in c0]
+    pts = [(p.x, p.y, p.z) for p in (c0 + c1)]
+    faces = [
+        (0, 3, 2, 1), (4, 5, 6, 7),
+        (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7),
+    ]
+    solid(pts, faces, mat)
+
+
+def build_courtyard_dome(cx=0.0, cz=1.80):
+    """Sculpt an open-ribbed Renaissance stone & forged-bronze pavilion dome directly above the
+    central courtyard bay (X in [-6, 6], Z in [-3.6, 7.2]), structurally borne by two monumental
+    transverse stone arches + 4 corner pendentive ribs, keeping sunlight shafts & starry night sky visible!"""
+    r_drum = 5.42
+    y_spring = 5.88
+    y_drum_base = 7.18
+    y_drum_top = 8.12
+    y_oculus = 11.45
+    r_oculus = 2.10
+
+    # 1) Two monumental transverse diaphragm stone arches at Z = -3.6 and Z = +7.2 (aligned with colonnade columns!)
+    for z_arch in (-3.6, 7.2):
+        # Projecting carved stone corbels on East/West colonnade walls
+        for side in (-1, 1):
+            box(side * 5.86, 5.74, z_arch, 0.62, 0.42, 0.66, 'trim')
+            box(side * 5.95, 5.45, z_arch, 0.50, 0.28, 0.58, 'border')
+        n_seg = 24
+        arch_pts = []
+        for i in range(n_seg + 1):
+            t = i / n_seg
+            ang = pi * t
+            x = -6.0 * cos(ang)
+            y = y_spring + (y_drum_base - y_spring + 0.14) * (sin(ang) ** 0.85)
+            arch_pts.append((x, y, z_arch))
+        for i in range(n_seg):
+            p0, p1 = arch_pts[i], arch_pts[i + 1]
+            # Primary stone arch rib + slightly wider decorative trim archivolt + bronze soffit inlay
+            beam_3d(p0, p1, 0.48, 0.44, 'ashlar')
+            beam_3d((p0[0], p0[1] - 0.18, p0[2]), (p1[0], p1[1] - 0.18, p1[2]), 0.56, 0.14, 'trim')
+            beam_3d((p0[0], p0[1] + 0.19, p0[2]), (p1[0], p1[1] + 0.19, p1[2]), 0.56, 0.12, 'trim')
+            # Vertical open spandrel colonnettes near springings transferring drum load cleanly
+            if i in (2, 4, 6, n_seg - 6, n_seg - 4, n_seg - 2):
+                xm = 0.5 * (p0[0] + p1[0])
+                ym = 0.5 * (p0[1] + p1[1])
+                if ym < y_drum_base - 0.10:
+                    beam_3d((xm, ym, z_arch), (xm, y_drum_base + 0.04, z_arch), 0.18, 0.28, 'trim', up_hint=(1, 0, 0))
+        # Sculpted central keystone at arch crown
+        box(0.0, y_drum_base + 0.12, z_arch, 0.42, 0.62, 0.64, 'trim')
+
+    # 2) East & West drum-support stone cornice piers + 4 diagonal pendentive ribs from colonnade corners to drum
+    for side in (-1, 1):
+        # Longitudinal cornice saddle beam tying Z = -3.6..+7.2 along X = ±6.0
+        box(side * 5.82, y_drum_base - 0.34, cz, 0.68, 0.58, 11.2, 'ashlar')
+        box(side * 5.75, y_drum_base - 0.02, cz, 0.84, 0.18, 11.4, 'trim')
+        # Bridging stone corbel from X = ±6.0 wall to drum ring at X = ±5.42
+        for dz_b in (-1.4, 0.0, 1.4):
+            box(side * 5.58, y_drum_base + 0.10, cz + dz_b, 0.72, 0.36, 0.42, 'trim')
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p_corner = (sx * 5.85, y_spring + 0.15, cz + sz * 5.40)
+            p_drum = (cx + sx * r_drum * 0.7071, y_drum_base + 0.06, cz + sz * r_drum * 0.7071)
+            p_mid = (0.5 * (p_corner[0] + p_drum[0]), 0.5 * (p_corner[1] + p_drum[1]) + 0.28, 0.5 * (p_corner[2] + p_drum[2]))
+            beam_3d(p_corner, p_mid, 0.42, 0.40, 'trim')
+            beam_3d(p_mid, p_drum, 0.42, 0.40, 'trim')
+
+    # 3) Carved Stone Clerestory Drum (Lower cornice, 16 open-arched pilasters, upper dentil cornice)
+    ring(cx, cz, r_drum - 0.28, r_drum + 0.28, y_drum_base - 0.08, 0.20, 'trim', 64)
+    ring(cx, cz, r_drum - 0.22, r_drum + 0.22, y_drum_base + 0.12, 0.16, 'border', 64)
+    ring(cx, cz, r_drum - 0.22, r_drum + 0.22, y_drum_top - 0.12, 0.14, 'border', 64)
+    ring(cx, cz, r_drum - 0.34, r_drum + 0.34, y_drum_top + 0.02, 0.22, 'trim', 64)
+
+    n_ribs = 16
+    for i in range(n_ribs):
+        ang = 2.0 * pi * i / n_ribs
+        ang_next = 2.0 * pi * (i + 1) / n_ribs
+        px = cx + r_drum * cos(ang)
+        pz = cz + r_drum * sin(ang)
+        # Drum pilaster pier + base + capital
+        beam_3d((px, y_drum_base + 0.22, pz), (px, y_drum_top - 0.08, pz), 0.32, 0.36, 'trim', up_hint=(cos(ang), 0, sin(ang)))
+        # Delicate bronze clerestory mullion & arched window bar between adjacent drum pilasters
+        ang_m = 0.5 * (ang + ang_next)
+        mx = cx + r_drum * cos(ang_m)
+        mz = cz + r_drum * sin(ang_m)
+        beam_3d((mx, y_drum_base + 0.26, mz), (mx, y_drum_top - 0.10, mz), 0.045, 0.045, 'bronze', up_hint=(cos(ang_m), 0, sin(ang_m)))
+        # Twin curved bronze clerestory archlets
+        for sub_a, sub_b in ((ang + 0.04, ang_m), (ang_m, ang_next - 0.04)):
+            pA = (cx + r_drum * cos(sub_a), y_drum_top - 0.30, cz + r_drum * sin(sub_a))
+            pB = (cx + r_drum * cos(sub_b), y_drum_top - 0.30, cz + r_drum * sin(sub_b))
+            mid_a = 0.5 * (sub_a + sub_b)
+            pC = (cx + r_drum * cos(mid_a), y_drum_top - 0.10, cz + r_drum * sin(mid_a))
+            beam_3d(pA, pC, 0.045, 0.050, 'bronze')
+            beam_3d(pC, pB, 0.045, 0.050, 'bronze')
+
+    # Rhythmic carved dentil blocks under upper drum cornice (32 modillions)
+    for i in range(32):
+        ang = 2.0 * pi * i / 32
+        dx, dz = cx + (r_drum - 0.28) * cos(ang), cz + (r_drum - 0.28) * sin(ang)
+        beam_3d((dx, y_drum_top - 0.08, dz), (dx, y_drum_top + 0.03, dz), 0.14, 0.16, 'trim', up_hint=(cos(ang), 0, sin(ang)))
+
+    # 4) 16 Sweeping Pointed-Ogive Stone & Bronze Dome Ribs (Y = 8.24 -> 11.45, R = 5.42 -> 2.10)
+    def dome_profile(t):
+        r = r_oculus + (r_drum - r_oculus) * (cos(t * pi * 0.5) ** 0.88)
+        y = (y_drum_top + 0.14) + (y_oculus - (y_drum_top + 0.14)) * (sin(t * pi * 0.5) ** 0.92)
+        return r, y
+
+    n_steps = 12
+    for i in range(n_ribs):
+        ang = 2.0 * pi * i / n_ribs
+        ca, sa = cos(ang), sin(ang)
+        rib_pts = []
+        for s in range(n_steps + 1):
+            r, y = dome_profile(s / n_steps)
+            rib_pts.append((cx + r * ca, y, cz + r * sa))
+        for s in range(n_steps):
+            t_mid = (s + 0.5) / n_steps
+            # Gracefully tapers from robust base rib to slender crown rib
+            w_stone = 0.24 - 0.08 * t_mid
+            h_stone = 0.30 - 0.09 * t_mid
+            beam_3d(rib_pts[s], rib_pts[s + 1], w_stone, h_stone, 'trim')
+            # Outer bronze spine crest + inner bronze filigree molding along every rib!
+            p0_in = (rib_pts[s][0] - 0.15 * ca, rib_pts[s][1] - 0.08, rib_pts[s][2] - 0.15 * sa)
+            p1_in = (rib_pts[s + 1][0] - 0.15 * ca, rib_pts[s + 1][1] - 0.08, rib_pts[s + 1][2] - 0.15 * sa)
+            beam_3d(p0_in, p1_in, 0.055, 0.055, 'bronze')
+
+    # 5) 3 Concentric Molded Purlin Rings + Openwork Gothic Bronze Lancet Tracery Between Ribs
+    ring_ts = (0.28, 0.58, 0.84)
+    for idx_r, rt in enumerate(ring_ts):
+        rr, ry = dome_profile(rt)
+        thick = 0.14 - 0.025 * idx_r
+        ring(cx, cz, rr - thick, rr + thick, ry - 0.07, 0.14, 'trim' if idx_r != 1 else 'border', 64)
+        ring(cx, cz, rr - thick - 0.03, rr - thick + 0.03, ry - 0.04, 0.08, 'bronze', 64)
+
+    # Pointed bronze Gothic tracery arches & diamond rosettes spanning between adjacent ribs (keeps >75% sky open!)
+    for tier_t0, tier_t1 in ((0.04, 0.27), (0.29, 0.57), (0.59, 0.83)):
+        r0, y0 = dome_profile(tier_t0)
+        r1, y1 = dome_profile(tier_t1)
+        rm, ym = dome_profile(0.5 * (tier_t0 + tier_t1))
+        for i in range(n_ribs):
+            a0 = 2.0 * pi * i / n_ribs
+            a1 = 2.0 * pi * (i + 1) / n_ribs
+            am = 0.5 * (a0 + a1)
+            p_bl = (cx + r0 * cos(a0), y0, cz + r0 * sin(a0))
+            p_br = (cx + r0 * cos(a1), y0, cz + r0 * sin(a1))
+            p_top = (cx + r1 * cos(am), y1, cz + r1 * sin(am))
+            p_ml = (cx + rm * cos(a0 + 0.26 * (a1 - a0)), ym, cz + rm * sin(a0 + 0.26 * (a1 - a0)))
+            p_mr = (cx + rm * cos(a1 - 0.26 * (a1 - a0)), ym, cz + rm * sin(a1 - 0.26 * (a1 - a0)))
+            # Pointed ogive bronze tracery arch
+            beam_3d(p_bl, p_ml, 0.042, 0.048, 'bronze')
+            beam_3d(p_ml, p_top, 0.042, 0.048, 'bronze')
+            beam_3d(p_br, p_mr, 0.042, 0.048, 'bronze')
+            beam_3d(p_mr, p_top, 0.042, 0.048, 'bronze')
+            # Delicate bronze mullion diamond tie inside arch
+            p_bm = (cx + r0 * cos(am), y0, cz + r0 * sin(am))
+            beam_3d(p_bm, p_ml, 0.032, 0.036, 'bronze')
+            beam_3d(p_bm, p_mr, 0.032, 0.036, 'bronze')
+
+    # 6) Grand Central Oculus Compression Ring & Ornate Open Bronze Crown Lantern (Framing the Stars & Moon!)
+    ring(cx, cz, r_oculus - 0.24, r_oculus + 0.26, y_oculus - 0.14, 0.24, 'trim', 64)
+    ring(cx, cz, r_oculus - 0.18, r_oculus + 0.18, y_oculus + 0.10, 0.16, 'border', 64)
+    ring(cx, cz, r_oculus - 0.26, r_oculus - 0.18, y_oculus - 0.06, 0.12, 'bronze', 64)
+
+    # 8 delicate open bronze lantern crown ribs rising above the oculus to a soaring finial ring (keeps center open!)
+    y_crown = y_oculus + 1.28
+    r_crown = 0.42
+    ring(cx, cz, r_crown - 0.06, r_crown + 0.06, y_crown - 0.05, 0.10, 'bronze', 32)
+    for i in range(8):
+        ang = 2.0 * pi * i / 8
+        ca, sa = cos(ang), sin(ang)
+        pts_c = []
+        for s in range(7):
+            u = s / 6.0
+            rc = r_crown + (r_oculus - r_crown) * (cos(u * pi * 0.5) ** 0.75)
+            yc = (y_oculus + 0.22) + (y_crown - (y_oculus + 0.22)) * (sin(u * pi * 0.5) ** 1.15)
+            pts_c.append((cx + rc * ca, yc, cz + rc * sa))
+        for s in range(6):
+            beam_3d(pts_c[s], pts_c[s + 1], 0.055, 0.065, 'bronze')
+    # Slender bronze celestial finial spire crowning the open lantern ring
+    lathe(cx, cz, [(y_crown + 0.02, 0.12), (y_crown + 0.24, 0.08), (y_crown + 0.45, 0.14),
+                   (y_crown + 0.62, 0.05), (y_crown + 1.05, 0.015)], 'bronze', 16)
+
+
+build_courtyard_dome(cx=0.0, cz=1.80)
+
+
+# ---------------------------------------------------------------------------
 # 3. Poly Haven CC0 2K PBR Material Library (Diff + OpenGL Normal + ARM)
 # ---------------------------------------------------------------------------
 def get_gltf_ao_group():

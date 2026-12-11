@@ -10,8 +10,8 @@ uniform float uBloomThreshold;
 
 void main() {
     vec3 dir = normalize(vDir);
-    vec3 envA = texture(uSkybox, dir).rgb;
-    vec3 envB = texture(uSkyboxB, dir).rgb;
+    vec3 envA = textureLod(uSkybox, dir, 0.0).rgb;
+    vec3 envB = textureLod(uSkyboxB, dir, 0.0).rgb;
     vec3 env = mix(envA, envB, clamp(uBlend, 0.0, 1.0)) * 1.15;
     FragColor = vec4(env, 1.0);
     float b = dot(env, vec3(0.2126, 0.7152, 0.0722));

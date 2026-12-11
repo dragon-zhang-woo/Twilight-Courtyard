@@ -9,27 +9,27 @@
 
 ## 一、渲染效果预览
 
-| 黄昏入口全景（1080p） | 中央喷泉、动态水面与理毛赤狐（1080p） |
+| 黄昏入口全景 · 石肋青铜镂空穹顶（1080p） | 星空夜景 · 穹顶月影与 2K 星空（1080p） |
 |---|---|
-| ![黄昏入口全景](demo/01_courtyard_entrance_sunset.png) | ![喷泉与理毛赤狐](demo/02_courtyard_fountain_sunset.png) |
+| ![黄昏入口全景](demo/01_courtyard_entrance_sunset.png) | ![星空穹顶全景](demo/14_courtyard_dome_night.png) |
 
-| 星空夜景 · 16 盏壁灯与火星（1080p） | 自主精雕赤狐 · 5 号近景特写（1080p） |
+| 中央喷泉、动态水面与理毛赤狐（1080p） | 星空夜景 · 16 盏壁灯与火星（1080p） |
 |---|---|
-| ![星空夜景](demo/04_courtyard_lanterns_night.png) | ![赤狐近景特写](demo/05_courtyard_fox_closeup.png) |
+| ![喷泉与理毛赤狐](demo/02_courtyard_fountain_sunset.png) | ![星空夜景](demo/04_courtyard_lanterns_night.png) |
 
-| G-Buffer 四宫格（Albedo / Normal / ORM / Emissive） | 同机位对比：Cook-Torrance PBR（左）vs Blinn-Phong（右） |
+| 自主精雕赤狐 · 5 号近景特写（1080p） | G-Buffer 四宫格（Albedo / Normal / ORM / Emissive） |
 |---|---|
-| ![G-Buffer四宫格](demo/07_gbuffer_quad.png) | ![PBR对比](demo/08_compare_pbr_vs_blinn.png) |
+| ![赤狐近景特写](demo/05_courtyard_fox_closeup.png) | ![G-Buffer四宫格](demo/07_gbuffer_quad.png) |
 
-| 同机位对比：4096px 软阴影开（左）vs 关（右） | 同机位对比：体积光柱+动态水面开（左）vs 关（右） |
+| 同机位对比：Cook-Torrance PBR（左）vs Blinn-Phong（右） | 同机位对比：4096px 软阴影开（左）vs 关（右） |
 |---|---|
-| ![阴影对比](demo/10_compare_shadow_on_off.png) | ![体积光与水面对比](demo/11_compare_shafts_water_on_off.png) |
+| ![PBR对比](demo/08_compare_pbr_vs_blinn.png) | ![阴影对比](demo/10_compare_shadow_on_off.png) |
 
-| 第二场景 · 温馨厨房（黄昏 PBR） | 第二场景 · 温馨厨房（夜景 PBR） |
+| 同机位对比：体积光柱+动态水面开（左）vs 关（右） | 第二场景 · 温馨厨房（黄昏 PBR） |
 |---|---|
-| ![厨房黄昏](demo/12_kitchen_sunset_pbr.png) | ![厨房夜景](demo/13_kitchen_night_pbr.png) |
+| ![体积光与水面对比](demo/11_compare_shafts_water_on_off.png) | ![厨房黄昏](demo/12_kitchen_sunset_pbr.png) |
 
-> 完整 13 张高分辨率展示图与同机位开关对比图位于 [demo/](demo/) 目录，演示录屏脚本与一键复现步骤见 [demo/RECORDING_GUIDE.md](demo/RECORDING_GUIDE.md)。
+> 完整 14 张高分辨率展示图与同机位开关对比图位于 [demo/](demo/) 目录，演示录屏脚本与一键复现步骤见 [demo/RECORDING_GUIDE.md](demo/RECORDING_GUIDE.md)。
 
 ---
 
@@ -74,6 +74,7 @@ flowchart LR
 6. **自主雕刻坐姿理毛赤狐（`fox_groom.glb`）**：由 [tools/build_grooming_fox.py](tools/build_grooming_fox.py) 在 Blender 4.5 中以 3.6 mm 体素融合雕刻出 46,726 三角面水密网格，Cycles 烘焙 1K 3D 程序化毛发 BaseColor/Normal/ARM，装配 18 骨骼与拓扑拉普拉斯平滑权重；在 `CourtyardScene` 中实现 `Groom`（10 s 抬爪舔毛 + 机警张望 + 侧身梳毛）与 `IdleAlert`（5 s 静息摆尾）的 `0.45 s` 四元数平滑交叉混合。
 7. **阴影感知半分辨率体积光柱（God Rays）**：`sun_shafts.frag` 在半分辨率沿视线对 4096² 方向光阴影图做 24 步抖动光线步进（Interleaved Gradient Noise），结合高度衰减、指数距离衰减与前向散射相函数，在延迟光照阶段做深度感知双边重建，以极低开销呈现出黄昏穿过石拱廊的柔和光束。
 8. **动态双层波纹 Fresnel 喷泉水面**：`FountainWater.cpp` 离线生成 256² 无缝整数频率切线空间斜率图，`water.frag` 在前向 Pass 中叠加两层反向滚动波纹与喷泉中心扩散同心波，按 Schlick Fresnel 混合双天空盒环境反射、受阴影调制的高光闪烁与两盏喷泉壁灯的水面碎金倒影。
+9. **庭院镂空石肋青铜穹顶与 2K 程序化星空**：在中央喷泉正上方横跨双侧柱廊增建双跨石质横拱、16 柱采光鼓座、16 肋石质与锻铜哥特花窗镂空穹顶及中央天窗灯笼尖顶（[tools/export_courtyard.py](tools/export_courtyard.py)），既透入黄昏光束与月光放射状花影，又完整框出自主生成的 2048×2048/面程序化星空（[tools/generate_crisp_night_sky.py](tools/generate_crisp_night_sky.py)，含无缝 3D 银河暗尘带、约 2.3 万颗 Moffat PSF 黑体色温星点与盈凸月晕，配合 `skybox.frag` 零级 Mip 采样保持锐利针尖星光）。
 
 ---
 
@@ -83,13 +84,13 @@ flowchart LR
 
 | 场景与时段 | 分辨率 | 实测帧率 | 帧耗时 | Shadow | G-Buffer | SSAO | Lighting+Shafts | Forward+Water | Bloom | ToneMap | FXAA | GPU 合计 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **暮光庭院 · 黄昏** | 1920×1080 | **138.5 FPS** | 7.22 ms | 0.72 ms | 1.60 ms | 1.67 ms | 0.71 ms | 0.07 ms | 0.30 ms | 0.05 ms | 0.10 ms | **5.21 ms** |
-| **暮光庭院 · 清晨** | 1920×1080 | **142.6 FPS** | 7.01 ms | 0.62 ms | 1.55 ms | 1.69 ms | 0.64 ms | 0.10 ms | 0.30 ms | 0.05 ms | 0.10 ms | **5.05 ms** |
-| **暮光庭院 · 夜景** | 1920×1080 | **145.5 FPS** | 6.87 ms | 0.65 ms | 1.56 ms | 1.66 ms | 0.42 ms | 0.10 ms | 0.34 ms | 0.05 ms | 0.10 ms | **4.88 ms** |
-| **温馨厨房 · 回归** | 1280×720 | **274 FPS** | 3.65 ms | — | — | — | — | — | — | — | — | 像素一致 (`177,119,64`) |
+| **暮光庭院 · 黄昏** | 1920×1080 | **128.2 FPS** | 7.80 ms | 0.76 ms | 1.87 ms | 1.81 ms | 0.73 ms | 0.07 ms | 0.37 ms | 0.10 ms | 0.12 ms | **5.83 ms** |
+| **暮光庭院 · 清晨** | 1920×1080 | **129.4 FPS** | 7.73 ms | 0.72 ms | 1.89 ms | 1.80 ms | 0.73 ms | 0.07 ms | 0.35 ms | 0.08 ms | 0.14 ms | **5.78 ms** |
+| **暮光庭院 · 夜景** | 1920×1080 | **132.5 FPS** | 7.55 ms | 0.78 ms | 1.86 ms | 1.82 ms | 0.53 ms | 0.07 ms | 0.31 ms | 0.07 ms | 0.15 ms | **5.59 ms** |
+| **温馨厨房 · 回归** | 1280×720 | **255 FPS** | 3.92 ms | — | — | — | — | — | — | — | — | 像素一致 (`177,119,64`) |
 
-- **场景几何规模**：暮光庭院总计 **555,172 三角面**、**108 Draw Calls**（预算 ≤ 150 万面 / ≤ 800 DC）。
-- **运行时资源体积**：`code/resources/` 总计 **76.10 MB**（预算 ≤ 120 MB），零冗余旧资源。
+- **场景几何规模**：暮光庭院（含镂空石肋穹顶）总计 **682,914 三角面**、**108 Draw Calls**（预算 ≤ 150 万面 / ≤ 800 DC）。
+- **运行时资源体积**：`code/resources/` 总计 **93.10 MB**（预算 ≤ 120 MB），零冗余旧资源。
 
 ---
 
