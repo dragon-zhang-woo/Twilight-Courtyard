@@ -10,8 +10,8 @@ public:
         for (const auto& marker : path) {
             glm::vec3 p(marker.second[3]);
             // Pass behind camera 5 instead of crossing its line of sight to the seated fox.
-            if (marker.first == "PATH_fox_07") p += glm::vec3(-.50f, 0, -1.65f);
-            if (marker.first == "PATH_fox_08") p += glm::vec3(-1.37f, 0, -.30f);
+            if (marker.first == "PATH_fox_07") p += glm::vec3(-.68f, 0, -1.65f);
+            if (marker.first == "PATH_fox_08") p += glm::vec3(-1.52f, 0, -.72f);
             points.push_back(p);
         }
         curve.build(points, int(points.size()) * 64);
@@ -31,7 +31,7 @@ public:
 
     void advance(float dt, float speed) {
         if (wait > 0.f) {
-            wait = std::max(0.f, wait - dt);
+            wait = (wait <= dt + 1e-5f) ? 0.f : wait - dt;
             return;
         }
         float gap = stopDistances[next] - distance;

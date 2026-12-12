@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.21)
+project(AnimationChecks LANGUAGES C CXX)
+get_filename_component(APP "../../code" ABSOLUTE)
+add_subdirectory("${APP}" engine EXCLUDE_FROM_ALL)
+set(assimp_DIR "${APP}/external/assimp/lib/cmake/assimp-5.4")
+find_package(assimp 5.4 CONFIG REQUIRED)
+add_executable(AnimationChecks checks.cpp "${APP}/src/Model.cpp" "${APP}/src/Texture.cpp")
+target_compile_definitions(AnimationChecks PRIVATE NOMINMAX)
+target_compile_features(AnimationChecks PRIVATE cxx_std_17)
+target_include_directories(AnimationChecks PRIVATE "${APP}/src")
+target_link_libraries(AnimationChecks PRIVATE glfw glad glm stb assimp::assimp opengl32)
+add_custom_command(TARGET AnimationChecks POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:AnimationChecks>
+            $<TARGET_FILE_DIR:AnimationChecks> COMMAND_EXPAND_LISTS)
+enable_testing()
+add_test(NAME fox_animation COMMAND AnimationChecks WORKING_DIRECTORY "${APP}")
