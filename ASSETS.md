@@ -1,10 +1,10 @@
 # 第三方素材与原创资产台账（ASSETS.md）
 
-> 本文记录「暮光庭院（Twilight Courtyard）」与「温馨厨房（Cozy Kitchen）」两个场景使用的全部第三方开源素材及其协议、作者、原始链接与本地处理方式。所有原始下载包保存在 `art_src/downloads/`（不进入 `code/` 与 `release/`），运行时仅保留优化后的 GLB / 贴图与天空盒。
+> 本文记录「暮光庭院（Twilight Courtyard）」与「温馨厨房（Cozy Kitchen）」两个场景使用的全部第三方开源素材及其协议、作者、原始链接与本地处理方式。Poly Haven 原始下载包保存在 `art_src/downloads/`（不进入 `code/` 与 `release/`），运行时仅保留优化后的 GLB / 贴图与天空盒。
 
 ---
 
-## 一、暮光庭院（Twilight Courtyard）第三方素材（100% CC0）
+## 一、暮光庭院的 Poly Haven 环境素材（CC0，不含骨骼角色）
 
 | 资产名称 | 类型 | 作者 | 原始链接 | 协议 | 协议链接 | 用途与改动说明 |
 |---|---|---|---|---|---|---|
@@ -22,17 +22,19 @@
 
 ---
 
-## 二、骨骼角色与温馨厨房保留素材（Khronos glTF-Sample-Assets）
+## 二、双场景共用骨骼角色与厨房静物（Khronos glTF-Sample-Assets）
 
 | 资产名称 | 类型 | 来源链接 | 协议 | 用途说明 |
 |---|---|---|---|---|
-| **Fox** (`Fox.glb`) | 骨骼动画模型（24 骨骼 / 3 动画片段） | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox | PixelMannen 模型（2014，CC0）<br>tomkranis 绑定和动画（2014，CC BY 4.0）<br>@AsoboStudio 与 @scurest 转换为 glTF（2017，CC BY 4.0） | 温馨厨房场景保留使用原版 `Fox.glb`；暮光庭院已替换为自主雕刻的高精坐姿理毛赤狐 `courtyard/fox_groom.glb` |
+| **Fox** (`Fox.glb`) | 骨骼动画模型（24 骨骼 / 3 动画片段） | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox | PixelMannen 模型（2014，CC0）<br>tomkranis 绑定和动画（2014，CC BY 4.0）<br>@AsoboStudio 与 @scurest 转换为 glTF（2017，CC BY 4.0） | 厨房狐狸与庭院的第二只巡逻狐狸共用 `code/resources/models/khronos/Fox.glb`。原文件未改动，场景分别控制位置、缩放和动作。庭院喷泉边的理毛赤狐为独立原创模型 |
 | **Avocado** (`Avocado.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Avocado | CC0（Microsoft，2017） | 温馨厨房中岛台静物道具 |
 | **WaterBottle** (`WaterBottle.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/WaterBottle | CC0（Microsoft，2017） | 温馨厨房金属/粗糙度 PBR 道具 |
 | **BarramundiFish** (`BarramundiFish.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/BarramundiFish | CC0（Microsoft，2017） | 温馨厨房案板静物道具 |
 | **SheenChair** (`SheenChair.glb`) | 静态 PBR 模型 | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SheenChair | CC0（© 2020 Wayfair, LLC，Eric Chadwick 制作） | 温馨厨房餐椅 |
 
 ---
+
+**Fox 署名与改动记录**  依据 [Khronos Fox 版权说明](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/Fox/README.md#legal)，PixelMannen 制作模型（2014，CC0），tomkranis 完成绑定与动画（© 2014，CC BY 4.0），@AsoboStudio 和 @scurest 完成 glTF 转换（© 2017，CC BY 4.0）。`Survey`、`Walk`、`Run` 为原始动作。项目新增的路径、停留逻辑、动作混合及调试面板属于运行时代码。分发时请保留此署名和协议链接。
 
 上述 Khronos 示例文件按原模型引入。许可全文见 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 和 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
 
