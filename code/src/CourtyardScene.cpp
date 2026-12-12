@@ -101,10 +101,11 @@ bool CourtyardScene::init() {
 
     // Seated sculpted Red Fox performing smooth in-place grooming near the fountain
     if (foxModel.load(base + "fox_groom.glb") || foxModel.load("resources/models/khronos/Fox.glb")) {
-        foxAnimator.bind(&foxModel);
-        if (foxAnimator.clipCount() > 0) {
-            foxAnimator.playClip(0, true);  // Clip 0 = Groom (10s paw-lick + flank-comb cycle)
-            foxAnimator.update(foxCycleTimer);  // Start right in an active paw-grooming pose
+        hero.fade = 0.45f;
+        hero.animator.bind(&foxModel);
+        if (hero.animator.clipCount() > 0) {
+            hero.animator.playClip(0, true);  // Clip 0 = Groom (10s paw-lick + flank-comb cycle)
+            hero.animator.update(foxCycleTimer);  // Start right in an active paw-grooming pose
         }
         foxBaseNorm = foxModel.normalizedGroundMatrix(0.62f);
     }
@@ -140,7 +141,7 @@ bool CourtyardScene::init() {
     std::cout << "[Markers] " << cameras.size() << " views, " << lamps.size() << " lights ("
               << lanternCount << " lanterns), " << planterTransforms.size() << " planters, "
               << fernTransforms.size() << " ferns, " << emberOrigins.size() << " emitters, "
-              << "1 seated grooming fox (" << foxAnimator.clipCount() << " clips)\n";
+              << "1 seated grooming fox (" << hero.animator.clipCount() << " clips)\n";
     std::cout << "[Stats] Courtyard scene: " << totalDrawCalls << " draw calls, "
               << totalTris << " rendered tris\n";
     return true;
@@ -239,23 +240,18 @@ void CourtyardScene::update(float dt, float elapsedTime) {
 
     // 3. Update seated Red Fox smooth in-place grooming <-> alert idle crossfade
     if (foxModel.hasSkeleton) {
-        if (foxAutoCycle && !foxAnimator.paused && foxAnimator.clipCount() >= 2) {
-            foxCycleTimer += dt * foxAnimator.speed;
+        if (hero.driving() && hero.animator.clipCount() >= 2) {
+            foxCycleTimer += dt * hero.animator.speed;
             const float groomDur = 10.0f;
             const float idleDur  = 5.0f;
             const float period   = groomDur + idleDur;
             if (foxCycleTimer >= period) foxCycleTimer = std::fmod(foxCycleTimer, period);
             const int desiredClip = (foxCycleTimer < groomDur) ? 0 : 1;
-            if (foxAnimator.currentClip() != desiredClip) {
-                foxAnimator.crossfadeTo(desiredClip, foxCrossfadeSec);
-            }
-        } else if (!foxAutoCycle && foxAnimator.clipCount() > 0) {
-            int clamped = std::clamp(foxManualClip, 0, foxAnimator.clipCount() - 1);
-            if (foxAnimator.currentClip() != clamped) {
-                foxAnimator.crossfadeTo(clamped, foxCrossfadeSec);
+            if (hero.animator.currentClip() != desiredClip) {
+                hero.animator.crossfadeTo(desiredClip, hero.fade);
             }
         }
-        foxAnimator.update(dt);
+        hero.animator.update(dt);
     }
 
     // 4. Update rising lantern ember particles
@@ -284,7 +280,7 @@ void CourtyardScene::drawOpaque(const Shader& shader, bool materials) const {
     // Skeletal Fox (casts shadow in Pass 1 and renders PBR in Pass 2)
     if (foxModel.hasSkeleton) {
         shader.setInt("uUseSkinning", 1);
-        shader.setMat4Array("uBoneMatrices", foxAnimator.boneMatrices().data(), MAX_BONES);
+        shader.setMat4Array("uBoneMatrices", hero.animator.boneMatrices().data(), MAX_BONES);
         glm::mat4 foxWorld = glm::translate(glm::mat4(1.0f), foxPos) *
                              glm::rotate(glm::mat4(1.0f), glm::radians(foxYaw), glm::vec3(0, 1, 0)) *
                              foxBaseNorm;
@@ -345,27 +341,16 @@ void CourtyardScene::onGui(RenderSettings& cfg) {
     if (cfg.enableWater) ImGui::SliderFloat("Ripple strength", &cfg.rippleStrength, 0.f, .30f);
     ImGui::Checkbox("Sun shafts", &cfg.enableShafts);
     if (cfg.enableShafts) ImGui::SliderFloat("Shaft strength", &cfg.shaftStrength, 0.f, 2.f);
-    if (ImGui::CollapsingHeader("Courtyard Atmosphere & Fox", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::CollapsingHeader("Courtyard Atmosphere", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::SliderFloat("Day/Night Blend (s)", &transitionDuration, 0.2f, 4.0f);
         ImGui::Checkbox("Lantern Flicker", &enableFlicker);
         if (enableFlicker) ImGui::SliderFloat("Flicker Amount", &flickerStrength, 0.0f, 1.5f);
         ImGui::Checkbox("Lantern Embers", &emberSys.enabled);
         if (emberSys.enabled) ImGui::SliderFloat("Ember Intensity", &emberSys.intensity, 0.2f, 2.0f);
 
-        ImGui::Separator();
-        ImGui::Checkbox("Fox Auto Groom/Idle Cycle", &foxAutoCycle);
-        ImGui::Checkbox("Pause Fox", &foxAnimator.paused);
-        ImGui::SliderFloat("Fox Anim Speed", &foxAnimator.speed, 0.3f, 2.0f);
-        ImGui::SliderFloat("Anim Crossfade (s)", &foxCrossfadeSec, 0.1f, 1.0f);
-        if (!foxAutoCycle && foxAnimator.clipCount() > 0) {
-            const char* clips[] = {"Groom (Paw & Flank)", "IdleAlert"};
-            int maxC = std::min(foxAnimator.clipCount(), 2);
-            ImGui::Combo("Fox Clip", &foxManualClip, clips, maxC);
-        } else {
-            ImGui::TextDisabled("Fox State: %s",
-                                foxAnimator.currentClip() == 0 ? "Grooming Fur (In-Place)" : "Alert Idle");
-        }
     }
+    if (ImGui::CollapsingHeader("Animation | Grooming fox"))
+        hero.draw("Auto groom");
 
     if (!lamps.empty() && ImGui::CollapsingHeader("Courtyard Light Rig (16)")) {
         selectedLamp = std::clamp(selectedLamp, 0, (int)lamps.size() - 1);

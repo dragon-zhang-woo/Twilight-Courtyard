@@ -502,6 +502,31 @@ std::string Animator::clipName(int i) const {
     return model->clips[i].name;
 }
 
+float Animator::timeSeconds() const {
+    return clipCount() ? currentTime / model->clips[activeClip].ticksPerSecond : 0.f;
+}
+
+float Animator::durationSeconds() const {
+    if (!clipCount()) return 0.f;
+    const auto& clip = model->clips[activeClip];
+    return clip.duration / clip.ticksPerSecond;
+}
+
+void Animator::seekSeconds(float seconds) {
+    if (!clipCount()) return;
+    const auto& clip = model->clips[activeClip];
+    currentTime = std::clamp(seconds * clip.ticksPerSecond, 0.f, clip.duration);
+    prevClip = -1;
+    blendDuration = blendElapsed = 0.f;
+    calculateBoneTransform(model->rootNode, glm::mat4(1.f));
+}
+
+float Animator::blendWeight() const {
+    if (prevClip < 0 || blendDuration <= 0.f) return 1.f;
+    const float t = std::clamp(blendElapsed / blendDuration, 0.f, 1.f);
+    return t * t * (3.f - 2.f * t);
+}
+
 void Animator::update(float dt) {
     if (!model || model->clips.empty()) return;
     const AnimationClip& clip = model->clips[activeClip];
@@ -515,7 +540,7 @@ void Animator::update(float dt) {
             prevTime = std::fmod(prevTime + dt * oldClip.ticksPerSecond * speed, oldClip.duration);
             if (prevTime < 0.0f) prevTime += oldClip.duration;
         }
-        blendElapsed += dt;
+        if (!paused) blendElapsed += dt;
         if (blendElapsed >= blendDuration) {
             prevClip = -1;
             blendDuration = 0.0f;
@@ -533,8 +558,7 @@ void Animator::calculateBoneTransform(const AnimNode& node, const glm::mat4& par
         auto itA = oldClip.channels.find(node.name);
         auto itB = clip.channels.find(node.name);
         if (itA != oldClip.channels.end() && itB != clip.channels.end()) {
-            float w = std::clamp(blendElapsed / blendDuration, 0.0f, 1.0f);
-            w = w * w * (3.0f - 2.0f * w);
+            const float w = blendWeight();
             BoneTRS a = itA->second.evaluateTRS(prevTime);
             BoneTRS b = itB->second.evaluateTRS(currentTime);
             glm::vec3 pos = glm::mix(a.pos, b.pos, w);

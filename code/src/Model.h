@@ -133,6 +133,13 @@ public:
     int clipCount() const { return model ? (int)model->clips.size() : 0; }
     std::string clipName(int i) const;
 
+    int boneCount() const { return model ? int(model->boneInfoMap.size()) : 0; }
+    float timeSeconds() const;
+    float durationSeconds() const;
+    void seekSeconds(float seconds);
+    int sourceClip() const { return prevClip; }
+    float blendWeight() const;
+
     float speed = 1.0f;
     bool paused = false;
 

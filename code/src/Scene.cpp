@@ -68,6 +68,7 @@ bool CozyKitchenScene::init() {
 
     // Skeletal animated kitchen companion (Khronos Fox.glb: Survey / Walk / Run)
     if (foxModel.load("resources/models/khronos/Fox.glb")) {
+        auto& animator = fox.animator;
         animator.bind(&foxModel);
         if (animator.clipCount() > 1) animator.playClip(1, true);
         foxBaseNorm = foxModel.normalizedGroundMatrix(0.54f);
@@ -85,12 +86,13 @@ void CozyKitchenScene::update(float dt, float elapsedTime) {
     atmoFx.update(dt, elapsedTime);
 
     if (foxModel.hasSkeleton) {
-        if (foxAutoPatrol && !animator.paused) {
+        auto& animator = fox.animator;
+        if (fox.driving()) {
             if (pauseTimer > 0.0f) {
                 pauseTimer -= dt;
-                if (animator.clipCount() > 0 && animator.currentClip() != 0) animator.playClip(0, true);
+                animator.crossfadeTo(0, fox.fade);
             } else {
-                if (animator.clipCount() > 1 && animator.currentClip() != 1) animator.playClip(1, true);
+                animator.crossfadeTo(1, fox.fade);
                 glm::vec3 target = kFoxWaypoints[patrolIndex];
                 glm::vec3 delta = target - foxPos;
                 delta.y = 0.0f;
@@ -111,8 +113,6 @@ void CozyKitchenScene::update(float dt, float elapsedTime) {
                     foxYaw += diff * std::min(1.0f, dt * 4.5f);
                 }
             }
-        } else {
-            animator.playClip(foxManualClip, false);
         }
         animator.update(dt);
     }
@@ -128,7 +128,7 @@ void CozyKitchenScene::drawOpaque(const Shader& shader, bool bindMaterials) cons
     // Draw skeletal-animated Fox (both in Shadow Pass and G-Buffer Pass!)
     if (foxModel.hasSkeleton) {
         shader.setInt("uUseSkinning", 1);
-        shader.setMat4Array("uBoneMatrices", animator.boneMatrices().data(), MAX_BONES);
+        shader.setMat4Array("uBoneMatrices", fox.animator.boneMatrices().data(), MAX_BONES);
         glm::mat4 foxWorld = glm::translate(glm::mat4(1.0f), foxPos) *
                              glm::rotate(glm::mat4(1.0f), glm::radians(foxYaw), glm::vec3(0, 1, 0)) *
                              foxBaseNorm;
@@ -234,12 +234,6 @@ void CozyKitchenScene::onGui(RenderSettings& cfg) {
     ImGui::Checkbox("Window Sunbeams & Dust", &cfg.enableSunbeams);
     ImGui::Checkbox("Simmering Pot Steam", &cfg.enableSteam);
     if (ImGui::CollapsingHeader("Skeletal Animation (Fox.glb)")) {
-        ImGui::Checkbox("Auto Patrol Kitchen", &foxAutoPatrol);
-        ImGui::Checkbox("Pause Animation", &animator.paused);
-        ImGui::SliderFloat("Anim Speed", &animator.speed, 0.2f, 2.5f);
-        if (!foxAutoPatrol && animator.clipCount() > 0) {
-            const char* clipLabels[] = {"Survey", "Walk", "Run"};
-            ImGui::Combo("Clip", &foxManualClip, clipLabels, std::min(animator.clipCount(), 3));
-        }
+        fox.draw("Auto patrol");
     }
 }

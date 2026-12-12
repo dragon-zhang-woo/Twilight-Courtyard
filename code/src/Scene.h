@@ -1,6 +1,6 @@
 #pragma once
 #include "AtmosphereFX.h"
-#include "Model.h"
+#include "AnimationControls.h"
 #include "Renderer.h"
 #include "IScene.h"
 #include "SteamSystem.h"
@@ -29,8 +29,6 @@ public:
     void onGui(RenderSettings&) override;
 
 private:
-    bool foxAutoPatrol = true;
-    int foxManualClip = 1;  // 0=Survey, 1=Walk, 2=Run
     Model kitchenModel;
     Model avocadoModel;
     Model bottleModel;
@@ -39,7 +37,7 @@ private:
     Model foxModel;
 
     std::vector<StaticInstance> statics;
-    Animator animator;
+    AnimationControls fox;
     SteamSystem steamSys;
     AtmosphereFX atmoFx;
 

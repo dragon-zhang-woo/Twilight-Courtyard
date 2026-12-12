@@ -2,7 +2,7 @@
 #include "EmberSystem.h"
 #include "FountainWater.h"
 #include "IScene.h"
-#include "Model.h"
+#include "AnimationControls.h"
 #include "StainedGlassDome.h"
 
 #include <string>
@@ -46,7 +46,7 @@ private:
     Model architecture, layout;
     Model lanternModel, planterModel, fernModel;
     Model foxModel;
-    Animator foxAnimator;
+    AnimationControls hero;
     EmberSystem emberSys;
     FountainWater water;
     StainedGlassDome stainedGlass;
@@ -75,7 +75,4 @@ private:
     glm::vec3 foxPos{-1.58f, 0.0f, 0.28f};
     float foxYaw = -132.0f;
     float foxCycleTimer = 1.50f;
-    float foxCrossfadeSec = 0.45f;
-    bool foxAutoCycle = true;
-    int foxManualClip = 0;  // 0=Groom, 1=IdleAlert
 };
