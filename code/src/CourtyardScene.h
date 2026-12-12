@@ -3,6 +3,7 @@
 #include "FountainWater.h"
 #include "IScene.h"
 #include "AnimationControls.h"
+#include "FoxPatrol.h"
 #include "StainedGlassDome.h"
 
 #include <string>
@@ -47,6 +48,12 @@ private:
     Model lanternModel, planterModel, fernModel;
     Model foxModel;
     AnimationControls hero;
+    Model patrolModel;
+    AnimationControls walker;
+    FoxPatrol route;
+    glm::mat4 patrolBase{1.f};
+    bool patrolReady = false;
+    bool showWalker = true;
     EmberSystem emberSys;
     FountainWater water;
     StainedGlassDome stainedGlass;

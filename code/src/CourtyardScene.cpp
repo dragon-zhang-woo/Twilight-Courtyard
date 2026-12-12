@@ -110,6 +110,19 @@ bool CourtyardScene::init() {
         foxBaseNorm = foxModel.normalizedGroundMatrix(0.62f);
     }
 
+    // The companion is optional. Keep the original courtyard usable if loading fails.
+    patrolReady = route.build(layout.markersWithPrefix("PATH_fox_"), layout.markersWithPrefix("STOP_fox_"))
+        && patrolModel.load("resources/models/khronos/Fox.glb")
+        && patrolModel.hasSkeleton && patrolModel.clips.size() >= 2;
+    if (patrolReady) {
+        walker.animator.bind(&patrolModel);
+        walker.animator.playClip(1, true);
+        walker.animator.update(0.f);
+        patrolBase = patrolModel.normalizedGroundMatrix(.49f);
+    } else {
+        std::cerr << "[Patrol] Companion or path unavailable, continuing without patrol.\n";
+    }
+
     // T14: Instanced HDR embers anchored strictly to EMBER_sconce_* markers
     std::vector<glm::vec3> emberOrigins;
     for (const auto& m : layout.markersWithPrefix("EMBER_")) {
@@ -131,17 +144,20 @@ bool CourtyardScene::init() {
         + planterTransforms.size() * planterModel.meshes.size()
         + fernTransforms.size() * fernModel.meshes.size()
         + (foxModel.hasSkeleton ? foxModel.meshes.size() : 0)
+        + (patrolReady ? patrolModel.meshes.size() : 0)
         + 3;  // instanced EmberSystem, water, and stained-glass dome
     const size_t totalTris = countTris(architecture)
         + lanternCount * countTris(lanternModel)
         + planterTransforms.size() * countTris(planterModel)
         + fernTransforms.size() * countTris(fernModel)
-        + (foxModel.hasSkeleton ? countTris(foxModel) : 0) + 3074;
+        + (foxModel.hasSkeleton ? countTris(foxModel) : 0)
+        + (patrolReady ? countTris(patrolModel) : 0) + 3074;
 
     std::cout << "[Markers] " << cameras.size() << " views, " << lamps.size() << " lights ("
               << lanternCount << " lanterns), " << planterTransforms.size() << " planters, "
               << fernTransforms.size() << " ferns, " << emberOrigins.size() << " emitters, "
-              << "1 seated grooming fox (" << hero.animator.clipCount() << " clips)\n";
+              << "1 seated grooming fox (" << hero.animator.clipCount() << " clips), "
+              << (patrolReady ? 1 : 0) << " patrol fox (" << walker.animator.clipCount() << " clips)\n";
     std::cout << "[Stats] Courtyard scene: " << totalDrawCalls << " draw calls, "
               << totalTris << " rendered tris\n";
     return true;
@@ -254,6 +270,14 @@ void CourtyardScene::update(float dt, float elapsedTime) {
         hero.animator.update(dt);
     }
 
+    if (patrolReady && showWalker) {
+        if (walker.driving()) {
+            route.advance(dt, walker.animator.speed);
+            walker.animator.crossfadeTo(route.stopped() ? 0 : 1, walker.fade);
+        }
+        walker.animator.update(dt);
+    }
+
     // 4. Update rising lantern ember particles
     emberSys.update(dt, elapsedTime);
 }
@@ -285,8 +309,18 @@ void CourtyardScene::drawOpaque(const Shader& shader, bool materials) const {
                              glm::rotate(glm::mat4(1.0f), glm::radians(foxYaw), glm::vec3(0, 1, 0)) *
                              foxBaseNorm;
         foxModel.draw(shader, foxWorld, materials);
-        shader.setInt("uUseSkinning", 0);
     }
+    if (patrolReady && showWalker) {
+        glm::vec3 pos, dir;
+        route.pose(pos, dir);
+        const glm::mat4 world = glm::translate(glm::mat4(1.f), pos)
+            * glm::rotate(glm::mat4(1.f), std::atan2(dir.x, dir.z), glm::vec3(0, 1, 0))
+            * patrolBase;
+        shader.setInt("uUseSkinning", 1);
+        shader.setMat4Array("uBoneMatrices", walker.animator.boneMatrices().data(), MAX_BONES);
+        patrolModel.draw(shader, world, materials);
+    }
+    shader.setInt("uUseSkinning", 0);
 }
 
 void CourtyardScene::drawForward(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& eye,
@@ -347,10 +381,16 @@ void CourtyardScene::onGui(RenderSettings& cfg) {
         if (enableFlicker) ImGui::SliderFloat("Flicker Amount", &flickerStrength, 0.0f, 1.5f);
         ImGui::Checkbox("Lantern Embers", &emberSys.enabled);
         if (emberSys.enabled) ImGui::SliderFloat("Ember Intensity", &emberSys.intensity, 0.2f, 2.0f);
-
     }
     if (ImGui::CollapsingHeader("Animation | Grooming fox"))
         hero.draw("Auto groom");
+
+    if (ImGui::CollapsingHeader("Animation | Patrol fox")) {
+        if (patrolReady) {
+            ImGui::Checkbox("Show patrol fox", &showWalker);
+            if (showWalker) walker.draw("Auto patrol");
+        } else ImGui::TextDisabled("Fox or patrol route unavailable");
+    }
 
     if (!lamps.empty() && ImGui::CollapsingHeader("Courtyard Light Rig (16)")) {
         selectedLamp = std::clamp(selectedLamp, 0, (int)lamps.size() - 1);
