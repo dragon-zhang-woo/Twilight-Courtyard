@@ -1,4 +1,5 @@
-#include "FoxPatrol.h"
+#include "resource/Texture.h"
+#include "scene/FoxPatrol.h"
 #include <GLFW/glfw3.h>
 #include <iostream>
 #include <stdexcept>
@@ -101,6 +102,7 @@ int main() try {
     checkClips("resources/models/khronos/Fox.glb", 24, {"Survey", "Walk", "Run"});
     checkRoute();
     require(glGetError() == GL_NO_ERROR, "OpenGL error");
+    TextureLoader::releaseAll();
     glfwDestroyWindow(window);
     glfwTerminate();
     return 0;
