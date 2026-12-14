@@ -295,6 +295,18 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     lightingShader.setInt("uShafts",7);
     lightingShader.setFloat("uScatter",scatter);
     glActiveTexture(GL_TEXTURE7); glBindTexture(GL_TEXTURE_2D,shaftTex);
+    lightingShader.setInt("uSpotEnabled", cfg.spotEnabled);
+    if (cfg.spotEnabled) {
+        lightingShader.setVec3("uSpotPos", cfg.spotPosition);
+        lightingShader.setVec3("uSpotDir", cfg.spotDirection);
+        lightingShader.setVec3("uSpotRadiance", cfg.spotColor * cfg.spotIntensity);
+        lightingShader.setFloat("uSpotRadius", cfg.spotRadius);
+        lightingShader.setFloat("uSpotInnerCos", std::cos(glm::radians(cfg.spotInnerDeg)));
+        lightingShader.setFloat("uSpotOuterCos", std::cos(glm::radians(cfg.spotOuterDeg)));
+    }
+    lightingShader.setInt("uOverrideMaterial", cfg.pbrMaterialOverride);
+    lightingShader.setVec2("uMaterial", {cfg.roughness, cfg.metallic});
+    lightingShader.setFloat("uIblScale", cfg.iblStrengthScale);
     lightingShader.setVec3("uViewPos", camPos);
     lightingShader.setMat4("uLightSpaceMatrix", lightSpaceMatrix);
     lightingShader.setVec3("uDirLightDir", sunDirN);

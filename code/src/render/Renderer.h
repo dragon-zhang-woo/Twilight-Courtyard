@@ -25,6 +25,14 @@ struct ForwardLight {
 };
 
 struct RenderSettings {
+    bool spotEnabled = false, spotFollowCamera = false;
+    glm::vec3 spotPosition{}, spotDirection{0,-1,0};
+    glm::vec3 spotColor{1.f, .95f, .85f};
+    float spotIntensity = 38.f, spotRadius = 22.f;
+    float spotInnerDeg = 14.f, spotOuterDeg = 30.f;
+    bool pbrMaterialOverride = false;
+    float roughness = .5f, metallic = 0.f, iblStrengthScale = 1.f;
+
     bool softShadows = true;    // true = 16-tap rotated Poisson PCF, false = 1-tap hard shadow
     float gradeTemperature = 0.0f;   // -1 (cool / moonlight) .. +1 (warm / golden hour)
     float gradeContrast = 1.0f;      // 0.5 .. 1.5, pivot kept on mid-grey

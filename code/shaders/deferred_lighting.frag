@@ -36,6 +36,10 @@ uniform vec3 uPointLightColor[MAX_POINT_LIGHTS];
 uniform float uPointLightRadius[MAX_POINT_LIGHTS];
 
 // Controls
+uniform bool uSpotEnabled, uOverrideMaterial;
+uniform vec3 uSpotPos, uSpotDir, uSpotRadiance;
+uniform float uSpotRadius, uSpotInnerCos, uSpotOuterCos, uIblScale;
+uniform vec2 uMaterial;
 uniform int uUsePBR;
 uniform int uSoftShadows;
 uniform int uEnableShadows;
@@ -180,6 +184,11 @@ void main() {
     if (uDebugView == 6) { FragColor = vec4(vec3(1.0 - shadow), 1.0); BrightColor = vec4(0.0); return; }
     if (uDebugView == 7) { FragColor = vec4(vec3(ssao), 1.0); BrightColor = vec4(0.0); return; }
 
+    // Keep the authored G-buffer and diagnostic views intact.
+    if (uOverrideMaterial) {
+        roughness = clamp(uMaterial.x, 0.04, 1.0);
+        metallic = clamp(uMaterial.y, 0.0, 1.0);
+    }
     vec3 V = normalize(uViewPos - worldPos);
     vec3 Lo = vec3(0.0);
 
@@ -208,6 +217,19 @@ void main() {
             : evalBlinnPhong(N, V, L, rad, albedo, roughness, metallic);
     }
 
+    if (uSpotEnabled) {
+        vec3 delta = uSpotPos - worldPos;
+        float d = length(delta);
+        if (d > 0.0001 && d < uSpotRadius) {
+            vec3 L = delta / d;
+            float cone = smoothstep(uSpotOuterCos, uSpotInnerCos, dot(-L, uSpotDir));
+            float falloff = 1.0 - pow(d / uSpotRadius, 4.0);
+            vec3 rad = uSpotRadiance * (cone * falloff * falloff * localAo / (d*d + 0.22));
+            Lo += uUsePBR == 1 ? evalPBR(N,V,L,rad,albedo,roughness,metallic)
+                               : evalBlinnPhong(N,V,L,rad,albedo,roughness,metallic);
+        }
+    }
+
     // 3. Hemisphere + Warm Interior-Blended Skybox IBL modulated by SSAO
     vec3 hemi = mix(uGroundAmbient, uSkyAmbient, N.y * 0.5 + 0.5) * uAmbientIntensity;
     vec3 ambient;
@@ -225,6 +247,7 @@ void main() {
         ambient = albedo * hemi * ao;
     }
 
+    if (uIblScale != 1.0) ambient *= uIblScale;
     vec3 color = ambient + Lo + emissive;
     if (uScatter > 0.0) {
         // Reject neighbours across depth discontinuities, especially at the fox silhouette.

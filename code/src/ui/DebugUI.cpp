@@ -79,6 +79,29 @@ void DebugUI::draw(const std::string& gpuName, Renderer& renderer, RenderSetting
         ImGui::SliderFloat("Key light", &cfg.sunIntensityScale, 0.0f, 2.5f);
         ImGui::SliderFloat("Point lights", &cfg.indoorLightScale, 0.0f, 2.5f);
     }
+    if (ImGui::CollapsingHeader("Spotlight & lantern")) {
+        ImGui::Checkbox("Spotlight", &cfg.spotEnabled);
+        ImGui::Checkbox("Follow camera", &cfg.spotFollowCamera);
+        ImGui::ColorEdit3("Light tint", &cfg.spotColor.x);
+        ImGui::SliderFloat("Intensity", &cfg.spotIntensity, 0, 160, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("Radius", &cfg.spotRadius, .5f, 40, "%.1f m", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("Inner cone", &cfg.spotInnerDeg, 1, cfg.spotOuterDeg-1, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("Outer cone", &cfg.spotOuterDeg, cfg.spotInnerDeg+1, 89, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+    }
+    if (ImGui::CollapsingHeader("PBR material experiment")) {
+        ImGui::Checkbox("Override materials", &cfg.pbrMaterialOverride);
+        ImGui::BeginDisabled(!cfg.pbrMaterialOverride);
+        ImGui::SliderFloat("Roughness", &cfg.roughness, .04f, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("Metallic", &cfg.metallic, 0, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::EndDisabled();
+        ImGui::SliderFloat("IBL / ambient", &cfg.iblStrengthScale, 0, 3, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::Button("Reset materials")) {
+            cfg.pbrMaterialOverride = false;
+            cfg.roughness = .5f;
+            cfg.metallic = 0;
+            cfg.iblStrengthScale = 1;
+        }
+    }
     current->onGui(cfg);
 
     if (ImGui::CollapsingHeader("RTX Ultra Rendering Pipeline", ImGuiTreeNodeFlags_DefaultOpen)) {

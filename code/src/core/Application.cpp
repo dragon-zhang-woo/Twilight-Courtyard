@@ -138,6 +138,20 @@ int Application::run(int argc, char** argv) {
         else if (a == "--width" && i + 1 < argc) winW = std::clamp(std::atoi(argv[++i]), 320, 3840);
         else if (a == "--height" && i + 1 < argc) winH = std::clamp(std::atoi(argv[++i]), 240, 2160);
         else if (a == "--1080p") { winW = 1920; winH = 1080; }
+        else if (a == "--spotlight" || a == "--lantern") {
+            cfg.spotEnabled = true;
+            cfg.spotFollowCamera = a == "--lantern";
+        }
+        else if (a == "--blinn") cfg.usePBR = false;
+        else if (a == "--roughness" && i+1 < argc) {
+            cfg.pbrMaterialOverride = true;
+            cfg.roughness = number(argv[++i], .04f, 1.f);
+        }
+        else if (a == "--metallic" && i+1 < argc) {
+            cfg.pbrMaterialOverride = true;
+            cfg.metallic = number(argv[++i], 0.f, 1.f);
+        }
+        else if (a == "--ibl" && i+1 < argc) cfg.iblStrengthScale = number(argv[++i], 0.f, 3.f);
         else if (a == "--hard-shadow" || a == "--no-soft-shadow") cfg.softShadows = false;
         else if (a == "--dof") cfg.enableDoF = true;
         else if (a == "--grade" && i+1 < argc) {
@@ -219,6 +233,18 @@ int Application::run(int argc, char** argv) {
     };
     if (!activate(activeScene)) return 2;
     auto renderCurrentFrame = [&](int fbw, int fbh, float elapsed) {
+        if (cfg.spotEnabled) {
+            if (cfg.spotFollowCamera) {
+                cfg.spotPosition = camera.position();
+                cfg.spotDirection = camera.mode == Camera::Mode::FreeFly ? camera.flyForward()
+                    : glm::normalize(camera.target - cfg.spotPosition);
+            } else {
+                const bool courtyard = activeScene == 0;
+                cfg.spotPosition = courtyard ? glm::vec3(-2, 5, -1) : glm::vec3(1.8f, 2.8f, 1.9f);
+                const auto aim = courtyard ? glm::vec3(0, .6f, 2) : glm::vec3(.25f,.9f,.75f);
+                cfg.spotDirection = glm::normalize(aim - cfg.spotPosition);
+            }
+        }
         auto view = camera.view();
         auto proj = camera.projection(float(fbw) / fbh);
         auto eye = camera.position();
