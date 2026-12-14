@@ -1,4 +1,5 @@
 #pragma once
+#include "core/FreeFlyBounds.h"
 #include "render/Renderer.h"
 #include <array>
 
@@ -15,6 +16,8 @@ using Views = std::array<CameraPreset, 5>;
 
 class IScene {
 public:
+    virtual const module5::FreeFlyBounds* freeFlyBounds() const { return nullptr; }
+    virtual glm::vec3 freeFlySpawn() const { return {}; }
     virtual ~IScene() = default;
     virtual const char* name() const = 0;
     virtual bool init() = 0;

@@ -1,4 +1,5 @@
 #pragma once
+#include "scene/SceneBounds.h"
 #include "fx/AtmosphereFX.h"
 #include "scene/AnimationControls.h"
 #include "render/Renderer.h"
@@ -17,6 +18,11 @@ struct StaticInstance {
 
 class CozyKitchenScene final : public IScene {
 public:
+    const module5::FreeFlyBounds* freeFlyBounds() const override {
+        static const auto bounds = SceneBounds::kitchen();
+        return &bounds;
+    }
+    glm::vec3 freeFlySpawn() const override { return SceneBounds::kitchenSpawn; }
     const char* name() const override { return "Cozy Kitchen"; }
     bool init() override;
     void update(float dt, float elapsedTime) override;

@@ -1,4 +1,5 @@
 #pragma once
+#include "fx/CourtyardWeather.h"
 #include "core/Framebuffer.h"
 #include <glad/glad.h>
 #include <glm/glm.hpp>
@@ -25,6 +26,7 @@ struct ForwardLight {
 };
 
 struct RenderSettings {
+    module5::Weather weather = module5::Weather::Off;
     bool spotEnabled = false, spotFollowCamera = false;
     glm::vec3 spotPosition{}, spotDirection{0,-1,0};
     glm::vec3 spotColor{1.f, .95f, .85f};

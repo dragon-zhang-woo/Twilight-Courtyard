@@ -1,4 +1,6 @@
 #pragma once
+#include "scene/SceneBounds.h"
+#include <memory>
 #include "fx/EmberSystem.h"
 #include "fx/FountainWater.h"
 #include "scene/IScene.h"
@@ -11,6 +13,11 @@
 
 class CourtyardScene final : public IScene {
 public:
+    const module5::FreeFlyBounds* freeFlyBounds() const override {
+        static const auto bounds = SceneBounds::courtyard();
+        return &bounds;
+    }
+    glm::vec3 freeFlySpawn() const override { return SceneBounds::courtyardSpawn; }
     const char* name() const override { return "Twilight Courtyard"; }
     bool init() override;
     void update(float dt, float elapsedTime) override;
@@ -57,6 +64,8 @@ private:
     EmberSystem emberSys;
     FountainWater water;
     StainedGlassDome stainedGlass;
+    Shader weatherProgram;
+    std::unique_ptr<module5::CourtyardWeather> weather;
 
     Views views{};
     std::vector<LampRig> lamps;

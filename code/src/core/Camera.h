@@ -1,4 +1,5 @@
 #pragma once
+#include "core/FreeFlyBounds.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
@@ -36,6 +37,10 @@ public:
         syncFlyFromOrbit();
     }
 
+    void validateFly(const module5::FreeFlyBounds* bounds, glm::vec3 spawn) {
+        if (bounds && !bounds->canStand(flyPos)) flyPos = spawn;
+    }
+
     void toggleMode() {
         if (mode == Mode::Orbit) {
             syncFlyFromOrbit();
@@ -71,15 +76,16 @@ public:
         target += (-r * dx + u * dy) * scale;
     }
 
-    void zoom(float scroll) {
+    void zoom(float scroll, const module5::FreeFlyBounds* bounds = nullptr) {
         if (mode == Mode::Orbit) {
             distance = std::clamp(distance * (1.0f - scroll * 0.1f), 1.0f, 18.0f);
         } else {
-            flyPos += flyForward() * (scroll * 0.35f);
+            const glm::vec3 delta = flyForward() * (scroll * 0.35f);
+            flyPos = bounds ? bounds->move(flyPos, delta) : flyPos + delta;
         }
     }
 
-    void moveFree(float forward, float right, float up, float dt) {
+    void moveFree(float forward, float right, float up, float dt, const module5::FreeFlyBounds* bounds = nullptr) {
         if (mode == Mode::Orbit) {
             // Even in orbit mode, allow WASD to gently pan the target horizontally
             glm::vec3 f = target - position();
@@ -90,7 +96,8 @@ public:
         } else {
             glm::vec3 f = flyForward();
             glm::vec3 r = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
-            flyPos += (f * forward + r * right + glm::vec3(0, up, 0)) * (flySpeed * dt);
+            const glm::vec3 delta = (f * forward + r * right + glm::vec3(0, up, 0)) * (flySpeed * dt);
+            flyPos = bounds ? bounds->move(flyPos, delta) : flyPos + delta;
         }
     }
 

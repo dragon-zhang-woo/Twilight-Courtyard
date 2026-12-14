@@ -65,6 +65,9 @@ void DebugUI::draw(const std::string& gpuName, Renderer& renderer, RenderSetting
     }
     ImGui::TextDisabled("TAB: UI | 1-5: views | T: time | Drag/Wheel");
     if (activeScene == 0) {
+        int weather = static_cast<int>(cfg.weather);
+        if (ImGui::Combo("Weather [F]", &weather, "Off\0Fireflies (192)\0Snow (1024)\0"))
+            cfg.weather = static_cast<module5::Weather>(weather);
         if (ImGui::Button(tour.playing ? "Stop tour [C]" : "Play 60s tour [C]")) {
             if (tour.playing) tour.playing = false;
             else tour.start(current->cameraPresets(), now);
@@ -153,6 +156,8 @@ void DebugUI::draw(const std::string& gpuName, Renderer& renderer, RenderSetting
         if (ImGui::Button(isFly ? "Mode: Free-Fly (WASD/QE)" : "Mode: Orbit (Drag/Wheel)")) {
             tour.playing = false;
             camera.toggleMode();
+            if (camera.mode == Camera::Mode::FreeFly)
+                camera.validateFly(current->freeFlyBounds(), current->freeFlySpawn());
         }
         const auto list = current->cameraPresets();
         for (int i = 0; i < 5; ++i) {

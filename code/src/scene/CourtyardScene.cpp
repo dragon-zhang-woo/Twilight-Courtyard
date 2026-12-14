@@ -128,6 +128,10 @@ bool CourtyardScene::init() {
     for (const auto& m : layout.markersWithPrefix("EMBER_")) {
         emberOrigins.push_back(glm::vec3(m.second[3]));
     }
+    if (!weatherProgram.load("shaders/weather.vert","shaders/weather.frag")) return false;
+    weather = std::make_unique<module5::CourtyardWeather>(weatherProgram.id);
+    weather->center = {0, 2.5f, 0};
+    weather->halfSize = {8.75f, 2.45f, 11.f};
     if (!emberSys.init(emberOrigins, 18) || !water.init() || !stainedGlass.init()) return false;
 
     setTimePreset(0, true);
@@ -328,6 +332,7 @@ void CourtyardScene::drawForward(const glm::mat4& view, const glm::mat4& proj, c
     const glm::mat4 vp = proj * view;
     stainedGlass.draw(vp, eye, env, cfg, light, currentLightScale());
     water.draw(vp, eye, env, cfg, light, simElapsed, currentLightScale());
+    weather->draw(view, proj, simElapsed, cfg.weather, cfg.bloomThreshold);
     // Embers glow softly at sunset and vividly at night; automatically off in morning
     emberSys.draw(view, proj, currentLightScale(), cfg.bloomThreshold);
 }

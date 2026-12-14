@@ -138,6 +138,13 @@ int Application::run(int argc, char** argv) {
         else if (a == "--width" && i + 1 < argc) winW = std::clamp(std::atoi(argv[++i]), 320, 3840);
         else if (a == "--height" && i + 1 < argc) winH = std::clamp(std::atoi(argv[++i]), 240, 2160);
         else if (a == "--1080p") { winW = 1920; winH = 1080; }
+        else if (a == "--weather" && i+1 < argc) {
+            const std::string weather = argv[++i];
+            if (weather == "snow") cfg.weather = module5::Weather::Snow;
+            else if (weather == "fireflies") cfg.weather = module5::Weather::Fireflies;
+            else if (weather == "off") cfg.weather = module5::Weather::Off;
+            else throw std::invalid_argument("Expected --weather off|fireflies|snow");
+        }
         else if (a == "--spotlight" || a == "--lantern") {
             cfg.spotEnabled = true;
             cfg.spotFollowCamera = a == "--lantern";
@@ -197,6 +204,7 @@ int Application::run(int argc, char** argv) {
     Window context(winW, winH, headless);
     GLFWwindow* window = context.handle();
     DebugUI ui(window);
+    if (headless) ImGui::GetIO().IniFilename = nullptr;
 
     const std::string gpuName = (const char*)glGetString(GL_RENDERER);
     std::cout << "[GPU] Active OpenGL Renderer: " << gpuName << "\n";
@@ -228,6 +236,7 @@ int Application::run(int argc, char** argv) {
         cfg.timePreset = 0;
         next.setTimePreset(0, true);
         applyScenePreset(next, 0);
+        camera.validateFly(next.freeFlyBounds(), next.freeFlySpawn());
         std::cout << "[Scene] " << next.name() << "\n";
         return true;
     };
@@ -405,6 +414,7 @@ int Application::run(int argc, char** argv) {
     bool showUi = !soakSeconds;
     int lap = -1;
     bool completed = false;
+    module5::WeatherKey weatherKey;
     bool prevTab = false;
     bool prevTKey = false, prevCKey = false;
 
@@ -429,9 +439,13 @@ int Application::run(int argc, char** argv) {
 
         glfwPollEvents();
         const bool interactive = !headless;
-        if (interactive) ui.beginFrame();
+        // Exercise the real UI and backends on each scene in switch tests.
+        const bool drawUI = interactive || (testSwitch && frameCount < 59);
+        if (drawUI) ui.beginFrame();
         auto& io = ImGui::GetIO();
         const bool keyboard = interactive && !io.WantCaptureKeyboard;
+        weatherKey.update(cfg.weather, glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS,
+                          activeScene == 0, !keyboard);
         const bool tabDown = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
         const bool cDown = glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS;
         const bool tDown = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
@@ -451,7 +465,7 @@ int Application::run(int argc, char** argv) {
             }
             if (fwd != 0 || rgt != 0 || up != 0) {
                 tour.playing = false;
-                camera.moveFree(fwd, rgt, up, dt);
+                camera.moveFree(fwd, rgt, up, dt, current->freeFlyBounds());
             }
 
             for (int k = 0; k < 5; ++k) {
@@ -476,7 +490,7 @@ int Application::run(int argc, char** argv) {
                 rightDrag |= ImGui::IsMouseClicked(1);
                 if (leftDrag) camera.rotate(io.MouseDelta.x, io.MouseDelta.y);
                 if (rightDrag) camera.pan(io.MouseDelta.x, io.MouseDelta.y);
-                if (io.MouseWheel != 0) camera.zoom(io.MouseWheel);
+                if (io.MouseWheel != 0) camera.zoom(io.MouseWheel, current->freeFlyBounds());
                 if (leftDrag || rightDrag || io.MouseWheel != 0) tour.playing = false;
             }
         }
@@ -498,7 +512,7 @@ int Application::run(int argc, char** argv) {
             renderCurrentFrame(fbw, fbh, (float)now);
         }
 
-        if (interactive) {
+        if (drawUI) {
             if (showUi) ui.draw(gpuName, renderer, cfg, scenes, activeScene, current,
                                 activate, camera, tour, now);
             else ImGui::EndFrame();
