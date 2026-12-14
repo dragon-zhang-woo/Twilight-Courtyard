@@ -37,6 +37,7 @@ uniform float uPointLightRadius[MAX_POINT_LIGHTS];
 
 // Controls
 uniform int uUsePBR;
+uniform int uSoftShadows;
 uniform int uEnableShadows;
 uniform int uEnableSSAO;
 uniform int uDebugView;         // 0=Final, 1=Albedo, 2=Normal, 3=Pos, 4=Rough/Metal, 5=Emissive, 6=Shadow, 7=SSAO
@@ -68,6 +69,10 @@ float calcShadow(vec3 worldPos, vec3 N, vec3 L) {
         return 0.0;
 
     float bias = max(0.0014 * (1.0 - ndotl), 0.0003);
+    if (uSoftShadows == 0) {
+        float closest = texture(uShadowMap, proj.xy).r;
+        return (proj.z - bias > closest) ? 1.0 : 0.0;
+    }
     vec2 texel = 1.0 / vec2(textureSize(uShadowMap, 0));
 
     // Per-pixel random rotation breaks up Poisson banding

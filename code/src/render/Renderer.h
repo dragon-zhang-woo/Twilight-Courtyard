@@ -25,6 +25,22 @@ struct ForwardLight {
 };
 
 struct RenderSettings {
+    bool softShadows = true;    // true = 16-tap rotated Poisson PCF, false = 1-tap hard shadow
+    float gradeTemperature = 0.0f;   // -1 (cool / moonlight) .. +1 (warm / golden hour)
+    float gradeContrast = 1.0f;      // 0.5 .. 1.5, pivot kept on mid-grey
+    float gradeSaturation = 1.0f;    // 0 (monochrome) .. 2 (vivid)
+    float vignetteStrength = 1.0f;   // 0 disables, 1 = original 0.10 falloff
+    float vignetteRadius = 1.0f;     // >1 pushes darkening toward the frame corners
+    bool enableDoF = false;          // cinematic depth of field (opt-in)
+    float dofFocusDistance = 6.0f;   // metres
+    float dofAperture = 0.6f;        // 0 .. 3, blur amount outside the focal plane
+    void grade(int preset) {
+        gradeTemperature = preset == 1 ? .45f : preset == 2 ? -.45f : 0.f;
+        gradeContrast = preset == 1 ? 1.12f : preset == 2 ? 1.08f : 1.f;
+        gradeSaturation = preset == 1 ? 1.15f : preset == 2 ? .9f : 1.f;
+        vignetteStrength = vignetteRadius = 1.f;
+    }
+
     bool enableWater = true;
     float rippleStrength = .12f;
     bool enableStainedGlass = true;
@@ -129,7 +145,8 @@ private:
     std::vector<glm::vec3> ssaoKernel;
 
     // HDR + Bright FBO (shares depth via glBlitFramebuffer)
-    Framebuffer hdrFbo;
+    Framebuffer hdrFbo, depthBlitFbo;
+    GLuint hdrDepthTex = 0;
     GLuint hdrColorTex = 0, hdrBrightTex = 0;
 
     // Ping-pong Bloom FBOs (half resolution)

@@ -31,7 +31,71 @@
 #include "ui/DebugUI.h"
 #include "resource/Screenshot.h"
 
+#include <stdexcept>
+#include <numeric>
+
 namespace {
+float number(const std::string& text, float lo, float hi) {
+    size_t end = 0;
+    const float n = std::stof(text, &end);
+    if (end != text.size() || !std::isfinite(n) || n < lo || n > hi)
+        throw std::invalid_argument("Invalid value: " + text);
+    return n;
+}
+
+void checkGL() {
+    const auto err = glGetError();
+    if (err != GL_NO_ERROR) throw std::runtime_error("GL error " + std::to_string(err));
+}
+
+void frameHash(int w, int h, const RenderSettings& cfg) {
+    uint64_t hash = 14695981039346656037ULL;
+    for (unsigned char byte : Screenshot::readFramebufferRgb(w, h)) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    }
+    std::cout << "[FrameHash] " << std::hex << hash << std::dec
+              << " softShadows=" << cfg.softShadows << " dof=" << cfg.enableDoF
+              << " temperature=" << cfg.gradeTemperature << " contrast=" << cfg.gradeContrast
+              << " saturation=" << cfg.gradeSaturation << '\n';
+}
+
+void ablation(RenderSettings& cfg, GpuTimer& gpu, const std::function<void()>& render) {
+    struct Variant { const char* name; bool RenderSettings::*flag; };
+    const Variant cases[] = {{"all_on", nullptr}, {"hard_shadow", &RenderSettings::softShadows},
+        {"no_bloom", &RenderSettings::enableBloom}, {"no_fxaa", &RenderSettings::enableFXAA},
+        {"no_ssao", &RenderSettings::enableSSAO}, {"no_shafts", &RenderSettings::enableShafts},
+        {"dof_on", &RenderSettings::enableDoF}};
+    // Offline frames do not swap buffers. Reserve all timestamp slots so the
+    // CPU can queue the entire batch without dropping pending GPU queries.
+    constexpr int frames = 100;
+    gpu.init(frames);
+    const auto saved = cfg;
+    std::cout << "[Ablation] variant,shadow_ms,gbuffer_ms,ssao_ms,lighting_ms,forward_ms,"
+                 "bloom_ms,tonemap_ms,fxaa_ms,gpu_ms,frame_ms,fps,samples\n";
+    for (const auto& variant : cases) {
+        cfg = RenderSettings{};
+        cfg.timePreset = saved.timePreset;
+        if (variant.flag) cfg.*variant.flag = variant.flag == &RenderSettings::enableDoF;
+        for (int i=0; i<12; ++i) render();
+        glFinish();
+        gpu.reset();
+        const double start = glfwGetTime();
+        for (int i=0; i<frames; ++i) render();
+        glFinish();
+        const double elapsed = glfwGetTime() - start;
+        gpu.collectCompleted();
+        checkGL();
+        if (gpu.samples != frames) throw std::runtime_error("Incomplete GPU timestamp batch");
+        std::cout << "[Ablation] " << variant.name;
+        for (double ms : gpu.total) std::cout << ',' << ms/gpu.samples;
+        std::cout << ',' << std::accumulate(gpu.total.begin(), gpu.total.end(), 0.)/gpu.samples
+                  << ',' << 1000*elapsed/frames << ',' << frames/elapsed << ',' << gpu.samples << '\n';
+    }
+    gpu.init();
+    cfg = saved;
+}
+
 void chdirToExecutable() {
 #ifdef _WIN32
     wchar_t buf[MAX_PATH];
@@ -47,6 +111,8 @@ int Application::run(int argc, char** argv) {
         const auto p = scene.cameraPresets().at(index);
         camera.setPreset(p.target,p.dist,p.yaw,p.pitch);
     };
+    RenderSettings cfg;
+    std::optional<float> temperature, contrast, saturation;
     bool smokeTest = false;
     bool benchmark = false;
     int activeScene = 0;
@@ -72,6 +138,16 @@ int Application::run(int argc, char** argv) {
         else if (a == "--width" && i + 1 < argc) winW = std::clamp(std::atoi(argv[++i]), 320, 3840);
         else if (a == "--height" && i + 1 < argc) winH = std::clamp(std::atoi(argv[++i]), 240, 2160);
         else if (a == "--1080p") { winW = 1920; winH = 1080; }
+        else if (a == "--hard-shadow" || a == "--no-soft-shadow") cfg.softShadows = false;
+        else if (a == "--dof") cfg.enableDoF = true;
+        else if (a == "--grade" && i+1 < argc) {
+            const std::string preset = argv[++i];
+            if (preset != "1" && preset != "2") throw std::invalid_argument("Expected --grade 1|2");
+            cfg.grade(preset == "1" ? 1 : 2);
+        }
+        else if (a == "--temperature" && i+1 < argc) temperature = number(argv[++i], -1, 1);
+        else if (a == "--contrast" && i+1 < argc) contrast = number(argv[++i], .5f, 1.5f);
+        else if (a == "--saturation" && i+1 < argc) saturation = number(argv[++i], 0, 2);
         else if (a == "--no-water") noWater = true;
         else if (a == "--sample-time" && i+1 < argc) sampleTime = std::max(0.f,float(std::atof(argv[++i])));
         else if (a == "--soak" && i+1 < argc) soakSeconds = std::clamp(std::atoi(argv[++i]),1,3600);
@@ -114,7 +190,9 @@ int Application::run(int argc, char** argv) {
     Renderer renderer;
     Skybox sky;
     if (!renderer.init(winW, winH) || !sky.init("resources/skybox")) return 2;
-    RenderSettings cfg;
+    if (temperature) cfg.gradeTemperature = *temperature;
+    if (contrast) cfg.gradeContrast = *contrast;
+    if (saturation) cfg.gradeSaturation = *saturation;
     cfg.enableShafts = !noShafts;
     cfg.enableWater = !noWater;
     std::vector<std::unique_ptr<IScene>> scenes;
@@ -166,6 +244,8 @@ int Application::run(int argc, char** argv) {
         renderer.resize(w,h);
         current->update(0.f,sampleTime);
         renderCurrentFrame(w,h,sampleTime);
+        frameHash(w,h,cfg);
+        checkGL();
         return saveFramebufferBmp(probe.string(), w,h) ? 0 : 3;
     }
 
@@ -397,6 +477,18 @@ int Application::run(int argc, char** argv) {
                                 activate, camera, tour, now);
             else ImGui::EndFrame();
         }
+        if (smokeTest && !benchmark && frameCount == 59) {
+            glFinish();
+            unsigned char px[4] = {};
+            glReadPixels(fbw/2, fbh/2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            const double elapsed = std::max(glfwGetTime() - benchStart, 0.001);
+            frameHash(fbw, fbh, cfg);
+            checkGL();
+            std::cout << "RTX Ultra smoke test (scene=" << current->name() << ", res=" << fbw << "x" << fbh
+                      << ") OK | 60 frames in " << int(elapsed*1000) << " ms (" << int(60/elapsed)
+                      << " FPS) | Center RGB=" << int(px[0]) << "," << int(px[1]) << "," << int(px[2]) << "\n";
+            break;
+        }
         glfwSwapBuffers(window);
 
         if (soakSeconds) {
@@ -425,6 +517,7 @@ int Application::run(int argc, char** argv) {
         if (benchmark && frameCount == 360) {
             glFinish();
             const double seconds = glfwGetTime() - benchStart;
+            renderer.timing.collectCompleted();
             const auto& gpu = renderer.timing;
             std::cout << "[Benchmark] " << fbw << "x" << fbh << " 300 frames "
                       << 300/seconds << " FPS, " << seconds*1000/300 << " ms/frame\n";
@@ -432,19 +525,12 @@ int Application::run(int argc, char** argv) {
             if (gpu.samples) for(int i=0; i<GpuTimer::Count; ++i)
                 std::cout << " " << GpuTimer::names[i] << "=" << gpu.total[i]/gpu.samples;
             std::cout << "\n";
-            break;
-        }
-        if (smokeTest && !benchmark && frameCount >= 60) {
-            glFinish();
-            unsigned char px[4] = {};
-            glReadPixels(fbw / 2, fbh / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
-            double elapsed = std::max(glfwGetTime() - benchStart, 0.001);
-            std::cout << "RTX Ultra smoke test (scene=" << current->name() << ", res=" << fbw << "x" << fbh << ") OK | 60 frames in "
-                      << (int)(elapsed * 1000.0) << " ms (" << (int)(60.0 / elapsed) << " FPS) | Center RGB="
-                      << (int)px[0] << "," << (int)px[1] << "," << (int)px[2] << "\n";
+            // Freeze pose, particles, camera and time for every variant.
+            current->update(0.f, 3.f);
+            ablation(cfg, renderer.timing, [&] { renderCurrentFrame(fbw, fbh, 3.f); });
             break;
         }
     }
-
+    checkGL();
     return soakSeconds && !completed ? 4 : 0;
 }

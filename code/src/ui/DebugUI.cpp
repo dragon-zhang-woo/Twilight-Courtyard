@@ -87,7 +87,8 @@ void DebugUI::draw(const std::string& gpuName, Renderer& renderer, RenderSetting
         ImGui::SameLine();
         if (ImGui::RadioButton("PBR (Cook-Torrance)", modelIdx == 1)) cfg.usePBR = true;
 
-        ImGui::Checkbox("4096px Poisson Soft Shadows", &cfg.enableShadows);
+        ImGui::Checkbox("4096px Shadows", &cfg.enableShadows);
+        ImGui::Checkbox("Soft shadows (16-tap PCF)", &cfg.softShadows);
         ImGui::Checkbox("SSAO Contact Occlusion (32x)", &cfg.enableSSAO);
         ImGui::Checkbox("FXAA Anti-Aliasing", &cfg.enableFXAA);
         ImGui::Checkbox("HDR Bloom Glow", &cfg.enableBloom);
@@ -101,6 +102,27 @@ void DebugUI::draw(const std::string& gpuName, Renderer& renderer, RenderSetting
             "G-Buffer: Emissive", "Shadow Map (4096px)", "SSAO Occlusion Map"
         };
         ImGui::Combo("Debug View", &cfg.debugView, dbgViews, 8);
+    }
+
+    if (ImGui::CollapsingHeader("Cinematic Colour Grade (Module 4)")) {
+        ImGui::TextDisabled("Neutral default - move a slider to grade");
+        ImGui::SliderFloat("Temperature", &cfg.gradeTemperature, -1.0f, 1.0f,
+                           "%.2f  (-1 cool / +1 warm)");
+        ImGui::SliderFloat("Contrast", &cfg.gradeContrast, 0.5f, 1.5f, "%.2f");
+        ImGui::SliderFloat("Saturation", &cfg.gradeSaturation, 0.0f, 2.0f, "%.2f");
+        ImGui::SliderFloat("Vignette", &cfg.vignetteStrength, 0.0f, 2.5f, "%.2f");
+        ImGui::SliderFloat("Vignette Radius", &cfg.vignetteRadius, 0.7f, 2.2f, "%.2f");
+        if (ImGui::Button("Warm")) cfg.grade(1);
+        ImGui::SameLine();
+        if (ImGui::Button("Cool")) cfg.grade(2);
+        ImGui::SameLine();
+        if (ImGui::Button("Reset Grade")) cfg.grade(0);
+        ImGui::Separator();
+        ImGui::Checkbox("Depth of Field", &cfg.enableDoF);
+        if (cfg.enableDoF) {
+            ImGui::SliderFloat("Focus Distance", &cfg.dofFocusDistance, 0.5f, 25.0f, "%.1f m");
+            ImGui::SliderFloat("Aperture", &cfg.dofAperture, 0.0f, 3.0f, "%.2f");
+        }
     }
 
     if (ImGui::CollapsingHeader("Camera & Presets", ImGuiTreeNodeFlags_DefaultOpen)) {

@@ -10,7 +10,6 @@
 #include <random>
 
 Renderer::~Renderer() {
-    timing.shutdown();
     if (quadVao) glDeleteVertexArrays(1, &quadVao);
     if (ssaoNoiseTex) glDeleteTextures(1, &ssaoNoiseTex);
 }
@@ -109,6 +108,7 @@ bool Renderer::init(int width, int height) {
     postShader.use();
     postShader.setInt("uHdrBuffer", 0);
     postShader.setInt("uBloomBlur", 1);
+    postShader.setInt("uDepthTex", 2);
 
     fxaaShader.use();
     fxaaShader.setInt("uLdrInput", 0);
@@ -141,6 +141,12 @@ void Renderer::createFramebuffers() {
     hdrBrightTex = hdrFbo.texture(GL_COLOR_ATTACHMENT1, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_LINEAR);
     hdrFbo.depthStencil();
     hdrFbo.finish();
+
+    // Match the source depth/stencil format for GL 3.3 depth blits.
+    depthBlitFbo.begin(fbWidth, fbHeight);
+    hdrDepthTex = depthBlitFbo.texture(GL_DEPTH_STENCIL_ATTACHMENT, GL_DEPTH24_STENCIL8,
+                                        GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8);
+    depthBlitFbo.finish();
 
     for (int i = 0; i < 2; ++i) {
         pingpongFbo[i].begin(std::max(fbWidth / 2, 32), std::max(fbHeight / 2, 32));
@@ -299,6 +305,7 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     lightingShader.setFloat("uSkyReflectBlend", env.skyReflectBlend);
     lightingShader.setFloat("uAmbientIntensity", env.ambientIntensity);
     lightingShader.setInt("uUsePBR", cfg.usePBR ? 1 : 0);
+    lightingShader.setInt("uSoftShadows", cfg.softShadows);
     lightingShader.setInt("uEnableShadows", cfg.enableShadows ? 1 : 0);
     lightingShader.setInt("uEnableSSAO", cfg.enableSSAO ? 1 : 0);
     lightingShader.setInt("uDebugView", cfg.debugView);
@@ -337,6 +344,10 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     glBindFramebuffer(GL_READ_FRAMEBUFFER, gFbo.id());
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdrFbo.id());
     glBlitFramebuffer(0, 0, fbWidth, fbHeight, 0, 0, fbWidth, fbHeight, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    if (cfg.enableDoF && !cfg.debugView) {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, depthBlitFbo.id());
+        glBlitFramebuffer(0, 0, fbWidth, fbHeight, 0, 0, fbWidth, fbHeight, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, hdrFbo.id());
     glEnable(GL_DEPTH_TEST);
 
@@ -380,6 +391,22 @@ void Renderer::render(const glm::mat4& view, const glm::mat4& proj, const glm::v
     postShader.setInt("uEnableBloom", cfg.enableBloom ? 1 : 0);
     postShader.setFloat("uBloomStrength", cfg.bloomStrength);
     postShader.setFloat("uExposure", cfg.exposure);
+    postShader.setFloat("uTemperature", cfg.gradeTemperature);
+    postShader.setFloat("uContrast", cfg.gradeContrast);
+    postShader.setFloat("uSaturation", cfg.gradeSaturation);
+    postShader.setFloat("uVignetteStrength", cfg.vignetteStrength);
+    postShader.setFloat("uVignetteRadius", cfg.vignetteRadius);
+    postShader.setInt("uEnableDoF", cfg.enableDoF ? 1 : 0);
+    postShader.setFloat("uFocusDistance", cfg.dofFocusDistance);
+    postShader.setFloat("uAperture", cfg.dofAperture);
+    // Recover near/far from the projection matrix so DoF can linearise depth.
+    {
+        const float nearPlane = proj[3][2] / (proj[2][2] - 1.0f);
+        const float farPlane  = proj[3][2] / (proj[2][2] + 1.0f);
+        postShader.setFloat("uNear", nearPlane);
+        postShader.setFloat("uFar", farPlane);
+    }
+    glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, hdrDepthTex);
     postShader.setInt("uIsDebugView", cfg.debugView != 0 ? 1 : 0);
 
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, hdrColorTex);
