@@ -8,6 +8,10 @@
 
 ---
 
+**V2 交互更新 · 2026-12-15**　[开发分支 main](https://github.com/dragon-zhang-woo/Twilight-Courtyard/tree/main) · [稳定源码 release](https://github.com/dragon-zhang-woo/Twilight-Courtyard/tree/release) · [实机验收记录](docs/V2_INTEGRATION.md)
+
+进入庭院后可直接短按 `T` 切时段、`F` 切天气、`C` 播放运镜。调试面板适配 Windows 显示缩放。在顶部 **Scene** 菜单选择 **Cozy Kitchen**，按 `5` 跟拍狐狸绕过餐椅，再按 `Tab` 隐藏面板查看居中画面。
+
 ## 一、渲染效果预览
 
 | 黄昏入口全景 · 大理石雕砌与彩绘玻璃穹顶（1080p） | 星空夜景 · 彩绘玻璃穹顶、月影与 2K 星空（1080p） |
@@ -92,7 +96,7 @@ flowchart LR
 
 ## 四、核心技术实现亮点
 
-1. **多场景 `IScene` 解耦与按需延迟加载**：`CourtyardScene` 与 `CozyKitchenScene` 共享底层延迟 PBR 管线与双天空盒系统，首次切换时按需初始化，冷启动仅加载默认庭院，且保证温馨厨房回归与基线像素完全一致（`Center RGB=177,119,64`）。
+1. **多场景 `IScene` 解耦与按需延迟加载**：`CourtyardScene` 与 `CozyKitchenScene` 共享底层延迟 PBR 管线与双天空盒系统，首次切换时按需初始化，冷启动仅加载默认庭院，温馨厨房默认机位冒烟测试中心像素与基线一致（`Center RGB=177,119,64`）。
 2. **一致的 Alpha Mask 与双面阴影裁剪**：`Model.cpp` 完整解析 glTF `alphaMode`（`MASK`/`BLEND`）、`alphaCutoff` 与 `doubleSided`，在 `gbuffer.frag` 与 `shadow_depth.frag` 中执行一致的 `discard` 与 `glDisable(GL_CULL_FACE)`，并在片元法线着色时使用 `gl_FrontFacing` 翻转背面法线，使蕨类叶片与阴影均无矩形底板。
 3. **高精度世界坐标与共面 SSAO 剔除**：G-Buffer 位置缓冲从 `RGBA16F` 升级为 `RGBA32F`，消除大尺度 22 m 庭院下的半精度量化条纹，并在 `ssao.frag` 中加入共面采样点拒绝阈值以消除地面自遮蔽伪影。
 4. **场景 AABB 自动拟合 + 世界空间纹素对齐阴影**：`Renderer.cpp` 根据当前场景包围盒在光源视图空间自动紧包正交视锥，并将中心对齐到 4096² 阴影纹素网格，大幅提升阴影解析度并消除动态阴影边缘抖动。
@@ -108,7 +112,7 @@ flowchart LR
 
 ## 五、实测性能与 8-Pass GPU 耗时分析
 
-Windows x64 · Visual Studio 2022 Release · NVIDIA GeForce RTX 4060 Laptop GPU · 1920×1080。每轮先预热 60 帧，再计时 300 帧。动态基准包含场景更新和交换缓冲。每项测量一轮，组合测试帧率略高于默认值，不能据此推断额外效果提升性能。
+以下为 V2 整合阶段的性能记录，采集于交互修复前。测试使用 Windows x64 · Visual Studio 2022 Release · NVIDIA GeForce RTX 4060 Laptop GPU · 1920×1080。每轮先预热 60 帧，再计时 300 帧。动态基准包含场景更新和交换缓冲。每项测量一轮，组合测试帧率略高于默认值，不能据此推断额外效果提升性能。
 
 | 场景 | 整合前 FPS | 整合后 FPS | 整合后 ms/帧 |
 |---|---:|---:|---:|
@@ -138,6 +142,8 @@ Windows x64 · Visual Studio 2022 Release · NVIDIA GeForce RTX 4060 Laptop GPU 
 
 ## 六、构建、运行与操作指南
 
+`main` 用于日常开发和合并，`release` 是唯一正式发布分支。两条分支均保存源码。仓库忽略打包生成的 `release/` 目录。从 GitHub 获取源码的同学请按第 2 步生成运行包。
+
 ### 1. 直接运行独立发布包（无需开发环境）
 
 将 `release/` 目录整体复制到任意路径后，直接双击运行 `release\CGFinalProject.exe`，或在终端运行：
@@ -149,6 +155,10 @@ Windows x64 · Visual Studio 2022 Release · NVIDIA GeForce RTX 4060 Laptop GPU 
 ### 2. 从源码编译与打包（Windows + CMake + VS 2022 x64）
 
 ```powershell
+# 首次获取稳定源码。已有工作副本可直接在项目根目录运行下方构建命令。
+git clone --branch release https://github.com/dragon-zhang-woo/Twilight-Courtyard.git
+Set-Location Twilight-Courtyard
+
 # 编译 Release 版本（输出至 build\Release\CGFinalProject.exe）
 powershell -ExecutionPolicy Bypass -File build.ps1 -Config Release
 
@@ -221,5 +231,5 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Package
 | 类别 | 具体内容 | 说明 |
 |---|---|---|
 | **本项目新增原创工作** | 暮光庭院 12×22 m 建筑与喷泉建模脚本（`tools/export_courtyard.py`）、46.7K 面坐姿理毛赤狐建模/烘焙/骨骼动画脚本（`tools/build_grooming_fox.py`）、`IScene` 多场景延迟加载框架、`CourtyardScene`、Alpha Mask 双面阴影裁剪、`RGBA32F` G-Buffer 与共面 SSAO 剔除、AABB 纹素对齐 4K 阴影、Blender Marker 导入、双天空盒混合、`EmberSystem` Instanced HDR 火星、`FountainWater` Fresnel 动态波纹水面、`sun_shafts.frag` 体积光、`CourtyardTour` 60 秒运镜、`GpuTimer` 8-Pass 计时、自动截图与对比工具 | 全部代码与自主建模脚本位于 `code/src/`、`code/shaders/`、`tools/` |
-| **保留的已有渲染器与第二场景** | 基础 OpenGL 3.3 延迟 PBR/Blinn-Phong 框架、`CozyKitchenScene`、厨房几何与程序化贴图（`tools/generate_kitchen_assets.py`）、`AtmosphereFX`、`SteamSystem`、`Camera` | 完整保留并回归验证零退化；`Shader.h` 封装改编自 [LearnOpenGL](https://learnopengl.com/Getting-started/Shaders)（CC BY 4.0） |
+| **保留的已有渲染器与第二场景** | 基础 OpenGL 3.3 延迟 PBR/Blinn-Phong 框架、`CozyKitchenScene`、厨房几何与程序化贴图（`tools/generate_kitchen_assets.py`）、`AtmosphereFX`、`SteamSystem`、`Camera` | 厨房 1–4 号固定画面与基线相同，5 号机位改为动态跟拍；`Shader.h` 封装改编自 [LearnOpenGL](https://learnopengl.com/Getting-started/Shaders)（CC BY 4.0） |
 | **第三方开源库与素材** | **开源库**：GLFW、GLAD、GLM、Assimp（见 `code/external/assimp/LICENSE`）、stb_image、Dear ImGui<br>**庭院 CC0 素材（Poly Haven）**：`Lantern_01`、`planter_pot_clay`、`fern_02`、`cobblestone_floor_001`、`medieval_blocks_03`、`stone_wall`、`castle_wall_slates`、`satara_night_no_lamps`、`kloppenheim_02`<br>**厨房及庭院巡逻角色共享模型（Khronos glTF-Sample-Assets）**：`Fox.glb`（CC0 / CC BY 4.0）、`Avocado.glb`、`WaterBottle.glb`、`BarramundiFish.glb`、`SheenChair.glb`（CC0） | 详细作者、原始链接、许可协议与改动说明见完整台账 [ASSETS.md](ASSETS.md)。本场景仅参考 Sponza 构图比例，**未使用任何 Sponza 模型或贴图**。 |

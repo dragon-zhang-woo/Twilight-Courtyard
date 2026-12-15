@@ -15,14 +15,18 @@
    - 建议在运镜至 **第 20 秒** 时按一次 **`T`** 平滑切换至 **清晨**；在 **第 35 秒** 时再按一次 **`T`** 切换至 **星空夜景**（16 盏壁灯点亮、火焰微闪、火星升腾、水面映出星光与暖光）。
 4. **第 60–75 秒（实时交互与双场景展示）**：
    - 按 **`Tab`** 展开 ImGui 面板，演示：
-     - 勾选切换 **PBR / Blinn-Phong**、**Shadows**、**SSAO**、**Volumetric Shafts**、**Animated Water** 及 **G-Buffer 调试视图**；
+     - 勾选切换 **PBR / Blinn-Phong**、**Shadows**、**SSAO**、**Sun shafts**、**Fountain water** 及 **G-Buffer 调试视图**；
      - 展开 **GPU passes (ms)** 展示 8 阶段实时 GPU 耗时；
      - 在顶部 **Scene** 下拉框切换至 **Cozy Kitchen** 展示第二场景（骨骼动画、窗边光束与上升蒸汽）。
 5. 停止录屏，将导出视频保存至 `demo/demo_video.mp4`。
+
+## 补录厨房跟拍
+
+以 `.\release\CGFinalProject.exe --scene kitchen --view 5 --1080p` 启动。保持自动巡逻和默认速度，录制约 25 秒可覆盖狐狸经过餐椅的过程。先展示面板与跟拍构图，再按 `Tab` 让狐狸居中。如果手动拖动了镜头，按 `5` 恢复跟拍。
 
 ## 一键重新生成全部 1080p 静态截图
 
 ```powershell
 .\build\Release\CGFinalProject.exe --scene courtyard --1080p --capture-courtyard demo\_wip\final_1080p
-.\build\Release\CGFinalProject.exe --scene kitchen --capture-gallery demo\_wip\kitchen
+.\build\Release\CGFinalProject.exe --scene kitchen --1080p --capture-gallery demo\_wip\kitchen
 ```
