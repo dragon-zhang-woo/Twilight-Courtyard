@@ -20,8 +20,9 @@ glm::mat4 placeOnSurface(const Model& m, float targetHeight, const glm::vec3& po
 }
 
 const std::vector<glm::vec3> kFoxWaypoints = {
-    {-1.65f, 0.008f,  1.95f},
-    { 0.55f, 0.008f,  2.15f},
+    // Stay outside both dining chairs (front edge z=2.23) until past the right chair.
+    {-1.65f, 0.008f,  2.51f},
+    { 1.65f, 0.008f,  2.51f},
     { 2.35f, 0.008f,  1.60f},
     { 2.20f, 0.008f, -0.75f},
     {-1.45f, 0.008f, -0.95f},
@@ -217,9 +218,9 @@ Views CozyKitchenScene::cameraPresets() const {
     {"2. Island & Candle", { 0.25f, 0.98f,  0.75f}, 2.4f,  52.0f, 18.0f},
     {"3. Stove & Steam",   { 0.20f, 1.20f, -2.15f}, 2.5f,  68.0f, 14.0f},
     {"4. Window & Sink",   {-2.10f, 1.25f,  0.15f}, 3.0f,  15.0f, 16.0f},
-    {"5. Animated Fox",    { 0.00f, 0.35f,  0.60f}, 2.1f,  18.0f, 22.0f},
+    // Look from the open front, high enough to clear the island on the far aisle.
+    {"5. Fox follow", foxPos + glm::vec3(0, .27f, 0), 1.85f, 78.f, 49.f, true},
     }};
-    views[4].target = foxPos + glm::vec3(0, 0.28f, 0);
     return views;
 }
 

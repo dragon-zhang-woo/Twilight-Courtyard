@@ -62,6 +62,21 @@ int main() {
     check(court.move({5,1.6f,1.8f},{3,0,0}).x > 7.9f, "open bay");
     check(!kitchen.canStand({.25f,.6f,.85f}), "island");
     check(kitchen.move({2,1.6f,0},{0,0,20}).z <= 2.6f, "kitchen perimeter");
+    Camera follow;
+    follow.setPreset({0, .27f, 0}, 1.85f, 78.f, 49.f, 4);
+    follow.rotate(0, 0);
+    check(follow.trackedPreset == 4, "click without dragging preserves tracking");
+    auto releases = [&](auto input) {
+        Camera c = follow;
+        input(c);
+        check(c.trackedPreset == -1, "manual camera must release tracking");
+    };
+    releases([](Camera& c){ c.rotate(1, 0); });
+    releases([](Camera& c){ c.pan(0, 1); });
+    releases([](Camera& c){ c.zoom(1); });
+    releases([](Camera& c){ c.moveFree(1, 0, 0, .01f); });
+    releases([](Camera& c){ c.toggleMode(); });
+    releases([](Camera& c){ c.setPreset({}, 2, 0, 0); });
     Camera cam;
     cam.toggleMode();
     cam.flyPos = {0,.5f,.65f};

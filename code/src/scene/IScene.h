@@ -9,6 +9,7 @@ struct CameraPreset {
     float dist;
     float yaw;
     float pitch;
+    bool follow = false;
 };
 
 using Views = std::array<CameraPreset, 5>;

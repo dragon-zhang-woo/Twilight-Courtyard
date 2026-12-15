@@ -109,7 +109,7 @@ int Application::run(int argc, char** argv) {
     using namespace Screenshot;
     auto applyScenePreset = [&](const IScene& scene, int index) {
         const auto p = scene.cameraPresets().at(index);
-        camera.setPreset(p.target,p.dist,p.yaw,p.pitch);
+        camera.setPreset(p.target, p.dist, p.yaw, p.pitch, p.follow ? index : -1);
     };
     RenderSettings cfg;
     std::optional<float> temperature, contrast, saturation;
@@ -125,6 +125,7 @@ int Application::run(int argc, char** argv) {
     std::filesystem::path probe;
     int viewIndex = 0, debugIndex = 0, timeIndex = 0;
     int winW = 1280, winH = 720;
+    bool defaultSize = true;
     std::filesystem::path absKitchenDir;
     std::filesystem::path absCourtyardDir;
     for (int i = 1; i < argc; ++i) {
@@ -135,9 +136,9 @@ int Application::run(int argc, char** argv) {
         else if (a == "--view" && i + 1 < argc) viewIndex = std::clamp(std::atoi(argv[++i]), 1, 5) - 1;
         else if (a == "--debug-view" && i + 1 < argc) debugIndex = std::clamp(std::atoi(argv[++i]), 0, 7);
         else if (a == "--time" && i + 1 < argc) timeIndex = std::clamp(std::atoi(argv[++i]), 0, 2);
-        else if (a == "--width" && i + 1 < argc) winW = std::clamp(std::atoi(argv[++i]), 320, 3840);
-        else if (a == "--height" && i + 1 < argc) winH = std::clamp(std::atoi(argv[++i]), 240, 2160);
-        else if (a == "--1080p") { winW = 1920; winH = 1080; }
+        else if (a == "--width" && i + 1 < argc) { defaultSize = false; winW = std::clamp(std::atoi(argv[++i]), 320, 3840); }
+        else if (a == "--height" && i + 1 < argc) { defaultSize = false; winH = std::clamp(std::atoi(argv[++i]), 240, 2160); }
+        else if (a == "--1080p") { defaultSize = false; winW = 1920; winH = 1080; }
         else if (a == "--weather" && i+1 < argc) {
             const std::string weather = argv[++i];
             if (weather == "snow") cfg.weather = module5::Weather::Snow;
@@ -201,10 +202,10 @@ int Application::run(int argc, char** argv) {
     const bool headless = soakSeconds || !probe.empty() || smokeTest || !absKitchenDir.empty() || !absCourtyardDir.empty();
     chdirToExecutable();
 
-    Window context(winW, winH, headless);
+    Window context(winW, winH, headless, defaultSize);
     GLFWwindow* window = context.handle();
     DebugUI ui(window);
-    if (headless) ImGui::GetIO().IniFilename = nullptr;
+    glfwGetFramebufferSize(window, &winW, &winH);
 
     const std::string gpuName = (const char*)glGetString(GL_RENDERER);
     std::cout << "[GPU] Active OpenGL Renderer: " << gpuName << "\n";
@@ -241,7 +242,10 @@ int Application::run(int argc, char** argv) {
         return true;
     };
     if (!activate(activeScene)) return 2;
+    bool showUi = !soakSeconds;
     auto renderCurrentFrame = [&](int fbw, int fbh, float elapsed) {
+        if (camera.trackedPreset >= 0)
+            applyScenePreset(*current, camera.trackedPreset);
         if (cfg.spotEnabled) {
             if (cfg.spotFollowCamera) {
                 cfg.spotPosition = camera.position();
@@ -256,6 +260,15 @@ int Application::run(int argc, char** argv) {
         }
         auto view = camera.view();
         auto proj = camera.projection(float(fbw) / fbh);
+        if (camera.trackedPreset >= 0 && showUi && !headless) {
+            // Shift the lens, not the camera, so the clear sight line stays fixed.
+            const float shift = ui.subjectOffset();
+            const float availableAspect = (1.f - std::abs(shift)) * fbw / fbh;
+            const float fit = std::min(1.f, availableAspect);
+            proj[0][0] *= fit;
+            proj[1][1] *= fit;
+            proj[2][0] -= shift;
+        }
         auto eye = camera.position();
         auto env = current->environment(cfg.timePreset);
         auto lights = current->pointLights(cfg.timePreset, elapsed);
@@ -411,12 +424,9 @@ int Application::run(int argc, char** argv) {
     double prevTime = glfwGetTime();
     double benchStart = prevTime;
     int frameCount = 0;
-    bool showUi = !soakSeconds;
     int lap = -1;
     bool completed = false;
     module5::WeatherKey weatherKey;
-    bool prevTab = false;
-    bool prevTKey = false, prevCKey = false;
 
     bool leftDrag = false, rightDrag = false;
     while (!glfwWindowShouldClose(window)) {
@@ -443,23 +453,22 @@ int Application::run(int argc, char** argv) {
         const bool drawUI = interactive || (testSwitch && frameCount < 59);
         if (drawUI) ui.beginFrame();
         auto& io = ImGui::GetIO();
-        const bool keyboard = interactive && !io.WantCaptureKeyboard;
-        weatherKey.update(cfg.weather, glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS,
+        if (interactive) context.setTextInput(io.WantTextInput);
+        const bool keyboard = interactive && !io.WantCaptureKeyboard && !io.WantTextInput;
+        // The GLFW backend queues both edges, even when a tap fits between frames.
+        weatherKey.update(cfg.weather, interactive && ImGui::IsKeyDown(ImGuiKey_F),
                           activeScene == 0, !keyboard);
-        const bool tabDown = glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS;
-        const bool cDown = glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS;
-        const bool tDown = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
-        if (keyboard && glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-            glfwSetWindowShouldClose(window, GLFW_TRUE);
-        if (keyboard && tabDown && !prevTab) showUi = !showUi;
         if (keyboard) {
-            float fwd = (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS ? 1.0f : 0.0f) -
-                        (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS ? 1.0f : 0.0f);
-            float rgt = (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS ? 1.0f : 0.0f) -
-                        (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS ? 1.0f : 0.0f);
-            float up  = (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS ? 1.0f : 0.0f) -
-                        (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS ? 1.0f : 0.0f);
-            if (activeScene == 0 && cDown && !prevCKey) {
+            const auto pressed = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
+            if (pressed(ImGuiKey_Escape)) glfwSetWindowShouldClose(window, GLFW_TRUE);
+            if (pressed(ImGuiKey_Tab)) showUi = !showUi;
+            const auto axis = [](ImGuiKey pos, ImGuiKey neg) {
+                return float(ImGui::IsKeyDown(pos)) - float(ImGui::IsKeyDown(neg));
+            };
+            float fwd = axis(ImGuiKey_W, ImGuiKey_S);
+            float rgt = axis(ImGuiKey_D, ImGuiKey_A);
+            float up = axis(ImGuiKey_E, ImGuiKey_Q);
+            if (activeScene == 0 && pressed(ImGuiKey_C)) {
                 if (tour.playing) tour.playing = false;
                 else tour.start(current->cameraPresets(), now);
             }
@@ -469,19 +478,16 @@ int Application::run(int argc, char** argv) {
             }
 
             for (int k = 0; k < 5; ++k) {
-                if (glfwGetKey(window, GLFW_KEY_1 + k) == GLFW_PRESS) {
+                if (pressed(ImGuiKey(ImGuiKey_1 + k))) {
                     tour.playing = false;
                     applyScenePreset(*current, k);
                 }
             }
-            if (tDown && !prevTKey) {
+            if (pressed(ImGuiKey_T)) {
                 cfg.timePreset = (cfg.timePreset + 1) % 3;
                 current->setTimePreset(cfg.timePreset, false);
             }
         }
-        prevTab = tabDown;
-        prevCKey = cDown;
-        prevTKey = tDown;
         if (interactive) {
             if (io.WantCaptureMouse || !io.MouseDown[0]) leftDrag = false;
             if (io.WantCaptureMouse || !io.MouseDown[1]) rightDrag = false;

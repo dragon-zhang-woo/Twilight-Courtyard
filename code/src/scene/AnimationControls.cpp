@@ -12,7 +12,7 @@ void AnimationControls::draw(const char* behavior) {
     ImGui::SameLine();
     ImGui::Checkbox("Pause", &a.paused);
     ImGui::TextDisabled("%d bones   /   %d clips", a.boneCount(), a.clipCount());
-    ImGui::PushItemWidth(-86.f);
+    ImGui::PushItemWidth(-6.f * ImGui::GetFontSize());
     if (ImGui::BeginCombo("Clip", a.clipName(a.currentClip()).c_str())) {
         for (int i = 0; i < a.clipCount(); ++i) {
             ImGui::PushID(i);

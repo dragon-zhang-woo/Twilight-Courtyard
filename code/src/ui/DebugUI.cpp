@@ -1,18 +1,19 @@
 #include "ui/DebugUI.h"
 #include <imgui.h>
 #include <stdexcept>
+#include <GLFW/glfw3.h>
+#include <cmath>
+#include <windows.h>
+#include <filesystem>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 
-DebugUI::DebugUI(GLFWwindow* window) {
+DebugUI::DebugUI(GLFWwindow* window) : window(window) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    ImGui::StyleColorsDark();
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 6.0f;
-    style.FrameRounding = 4.0f;
-    style.Alpha = 0.90f;
+    // Saved physical pixel dimensions are invalid on a different monitor.
+    ImGui::GetIO().IniFilename = nullptr;
     const bool ready = ImGui_ImplGlfw_InitForOpenGL(window, true);
     if (!ready || !ImGui_ImplOpenGL3_Init("#version 330")) {
         if (ready) ImGui_ImplGlfw_Shutdown();
@@ -28,6 +29,37 @@ DebugUI::~DebugUI() {
 }
 
 void DebugUI::beginFrame() {
+    float dpi = 1.f;
+    glfwGetWindowContentScale(window, &dpi, nullptr);
+    dpi = std::max(dpi, 1.f);
+    if (std::abs(scale - dpi) > .01f) {
+        scale = dpi;
+        resetLayout = true;
+        auto& style = ImGui::GetStyle();
+        style = ImGuiStyle{};
+        ImGui::StyleColorsDark();
+        style.WindowRounding = 6.f;
+        style.FrameRounding = 4.f;
+        style.Alpha = .94f;
+        style.ScaleAllSizes(scale);
+
+        auto* fonts = ImGui::GetIO().Fonts;
+        ImGui_ImplOpenGL3_DestroyFontsTexture();
+        fonts->Clear();
+        ImFontConfig font;
+        font.SizePixels = std::round(18.f * scale);
+        // Rasterize the local Windows UI font at native DPI. No font file is shipped.
+        wchar_t root[MAX_PATH]{};
+        const auto len = GetWindowsDirectoryW(root, MAX_PATH);
+        ImFont* uiFont = nullptr;
+        if (len && len < MAX_PATH) {
+            const auto path = std::filesystem::path(root) / "Fonts" / "segoeui.ttf";
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(path, ec))
+                uiFont = fonts->AddFontFromFileTTF(path.u8string().c_str(), font.SizePixels);
+        }
+        if (!uiFont) fonts->AddFontDefault(&font);
+    }
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
@@ -37,9 +69,28 @@ void DebugUI::draw(const std::string& gpuName, Renderer& renderer, RenderSetting
                    const std::vector<std::unique_ptr<IScene>>& scenes, int& activeScene,
                    IScene*& current, const std::function<bool(int)>& activate,
                    Camera& camera, CourtyardTour& tour, double now) {
-    ImGui::SetNextWindowPos(ImVec2(14, 14), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(340, 640), ImGuiCond_FirstUseEver);
-    ImGui::Begin("RTX 4060 OpenGL Studio");
+    const auto display = ImGui::GetIO().DisplaySize;
+    const float pad = 12.f * scale;
+    const float width = std::max(1.f, display.x - 2 * pad);
+    const float height = std::max(1.f, display.y - 2 * pad);
+    ImGui::SetNextWindowSizeConstraints(
+        {std::min(380.f * scale, width), std::min(160.f * scale, height)}, {width, height});
+    if (resetLayout) {
+        ImGui::SetNextWindowPos({pad, pad});
+        ImGui::SetNextWindowSize({410.f * scale, std::min(height, 680.f * scale)});
+        resetLayout = false;
+    }
+    ImGui::Begin("RTX 4060 OpenGL Studio", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
+    // NDC center of the wider strip beside the panel. A collapsed panel leaves
+    // the subject centered. Measure the actual panel so dragging it also works.
+    const float left = ImGui::GetWindowPos().x;
+    const float right = left + ImGui::GetWindowWidth();
+    offset = 0.f;
+    if (!ImGui::IsWindowCollapsed() && display.x > 0.f) {
+        const float shift = (display.x - right >= left) ? right : left - display.x;
+        offset = std::clamp(shift / display.x, -.8f, .8f);
+    }
+    ImGui::PushItemWidth(std::max(100.f * scale, ImGui::GetContentRegionAvail().x - 165.f * scale));
     ImGui::Text("FPS: %.1f (%.2f ms)", ImGui::GetIO().Framerate, 1000.0f / std::max(ImGui::GetIO().Framerate, 1.0f));
     ImGui::TextWrapped("GPU: %s", gpuName.c_str());
 
@@ -63,7 +114,7 @@ void DebugUI::draw(const std::string& gpuName, Renderer& renderer, RenderSetting
         }
         ImGui::EndCombo();
     }
-    ImGui::TextDisabled("TAB: UI | 1-5: views | T: time | Drag/Wheel");
+    ImGui::TextWrapped("Tab: UI   /   1-5: views   /   T: time   /   Drag or scroll");
     if (activeScene == 0) {
         int weather = static_cast<int>(cfg.weather);
         if (ImGui::Combo("Weather [F]", &weather, "Off\0Fireflies (192)\0Snow (1024)\0"))
@@ -164,11 +215,12 @@ void DebugUI::draw(const std::string& gpuName, Renderer& renderer, RenderSetting
             if (ImGui::Button(list[i].name)) {
                 tour.playing = false;
                 const auto& p = list[i];
-                camera.setPreset(p.target,p.dist,p.yaw,p.pitch);
+                camera.setPreset(p.target, p.dist, p.yaw, p.pitch, p.follow ? i : -1);
             }
         }
     }
 
+    ImGui::PopItemWidth();
     ImGui::End();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

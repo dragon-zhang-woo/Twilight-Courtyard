@@ -13,6 +13,7 @@ public:
     enum class Mode { Orbit = 0, FreeFly = 1 };
 
     Mode mode = Mode::Orbit;
+    int trackedPreset = -1;
 
     // Orbit parameters
     glm::vec3 target{0.0f, 1.05f, -0.35f};
@@ -28,7 +29,8 @@ public:
 
     float fov = 45.0f;
 
-    void setPreset(const glm::vec3& tgt, float dist, float yawDeg, float pitchDeg) {
+    void setPreset(const glm::vec3& tgt, float dist, float yawDeg, float pitchDeg, int follow = -1) {
+        trackedPreset = follow;
         mode = Mode::Orbit;
         target = tgt;
         distance = dist;
@@ -42,6 +44,7 @@ public:
     }
 
     void toggleMode() {
+        trackedPreset = -1;
         if (mode == Mode::Orbit) {
             syncFlyFromOrbit();
             mode = Mode::FreeFly;
@@ -58,6 +61,7 @@ public:
     }
 
     void rotate(float dx, float dy) {
+        if (dx != 0 || dy != 0) trackedPreset = -1;
         if (mode == Mode::Orbit) {
             orbitYaw += dx * 0.28f;
             orbitPitch = std::clamp(orbitPitch + dy * 0.28f, -20.0f, 82.0f);
@@ -68,6 +72,7 @@ public:
     }
 
     void pan(float dx, float dy) {
+        if (dx != 0 || dy != 0) trackedPreset = -1;
         if (mode != Mode::Orbit) return;
         glm::vec3 f = glm::normalize(target - position());
         glm::vec3 r = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
@@ -77,6 +82,7 @@ public:
     }
 
     void zoom(float scroll, const module5::FreeFlyBounds* bounds = nullptr) {
+        if (scroll != 0) trackedPreset = -1;
         if (mode == Mode::Orbit) {
             distance = std::clamp(distance * (1.0f - scroll * 0.1f), 1.0f, 18.0f);
         } else {
@@ -86,6 +92,7 @@ public:
     }
 
     void moveFree(float forward, float right, float up, float dt, const module5::FreeFlyBounds* bounds = nullptr) {
+        if (forward || right || up) trackedPreset = -1;
         if (mode == Mode::Orbit) {
             // Even in orbit mode, allow WASD to gently pan the target horizontally
             glm::vec3 f = target - position();
